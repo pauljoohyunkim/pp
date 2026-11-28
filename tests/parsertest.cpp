@@ -1584,3 +1584,66 @@ TEST(ParserTest, ConstantDeclarationRequiresInitializer) {
     parse_source(source, lexer_errors, parser_errors, parse_result);
     EXPECT_TRUE(parse_result != 1 || lexer_errors + parser_errors > 0);
 }
+
+TEST(ParserTest, GoodExternVariableDeclaration) {
+    const char* source =
+        "extern let counter :: int32;\n"
+        "extern let limit :: const uint64;\n";
+    auto lexer_h = pp_lexer_create(source, nullptr, test_sp);
+    std::unique_ptr<PP_Lexer, decltype(&pp_lexer_free)> lexer(lexer_h, pp_lexer_free);
+    ASSERT_NE(lexer.get(), nullptr);
+    ASSERT_EQ(pp_lexer_analyze(lexer.get()), 1);
+    PP_Parser* parser_raw = pp_parser_create(lexer.get(), test_sp);
+    std::unique_ptr<PP_Parser, decltype(&pp_parser_free)> parser(parser_raw, pp_parser_free);
+    ASSERT_NE(parser.get(), nullptr);
+    ASSERT_EQ(pp_parser_parse(parser.get()), 1);
+    ASSERT_EQ(parser->error_list ? (int)parser->error_list->n_errors : 0, 0);
+    ASSERT_NE(parser->program, nullptr);
+    ASSERT_EQ(parser->program->node_type, PP_AST_ProgramNode);
+    ASSERT_EQ(parser->program->program.decl_count, 2u);
+
+    const PP_AST_Node* first = parser->program->program.decls[0];
+    ASSERT_EQ(first->node_type, PP_AST_VariableDeclarationNode);
+    EXPECT_TRUE(first->variable_declaration.is_extern);
+    EXPECT_EQ(first->variable_declaration.initializer, nullptr);
+    ASSERT_NE(first->variable_declaration.var_decl, nullptr);
+    EXPECT_STREQ(first->variable_declaration.var_decl->param_declaration.identifier, "counter");
+
+    const PP_AST_Node* second = parser->program->program.decls[1];
+    ASSERT_EQ(second->node_type, PP_AST_VariableDeclarationNode);
+    EXPECT_TRUE(second->variable_declaration.is_extern);
+    EXPECT_EQ(second->variable_declaration.initializer, nullptr);
+}
+
+TEST(ParserTest, GlobalVariableDeclarationIsNotExtern) {
+    const char* source = "let counter :: int32 = 1;\n";
+    auto lexer_h = pp_lexer_create(source, nullptr, test_sp);
+    std::unique_ptr<PP_Lexer, decltype(&pp_lexer_free)> lexer(lexer_h, pp_lexer_free);
+    ASSERT_NE(lexer.get(), nullptr);
+    ASSERT_EQ(pp_lexer_analyze(lexer.get()), 1);
+    PP_Parser* parser_raw = pp_parser_create(lexer.get(), test_sp);
+    std::unique_ptr<PP_Parser, decltype(&pp_parser_free)> parser(parser_raw, pp_parser_free);
+    ASSERT_NE(parser.get(), nullptr);
+    ASSERT_EQ(pp_parser_parse(parser.get()), 1);
+    ASSERT_EQ(parser->program->program.decl_count, 1u);
+    const PP_AST_Node* decl = parser->program->program.decls[0];
+    ASSERT_EQ(decl->node_type, PP_AST_VariableDeclarationNode);
+    EXPECT_FALSE(decl->variable_declaration.is_extern);
+    ASSERT_NE(decl->variable_declaration.initializer, nullptr);
+}
+
+TEST(ParserTest, BadExternVariableDeclarationMissingSemicolon) {
+    {
+        const char* source = "extern let counter :: int32\n";
+        int lexer_errors = 0, parser_errors = 0, parse_result = 0;
+        parse_source(source, lexer_errors, parser_errors, parse_result);
+        EXPECT_GT(parser_errors, 0);
+    }
+    {
+        // `extern` followed by something other than func/lambda/operator/let.
+        const char* source = "extern struct S { x :: int32 }\n";
+        int lexer_errors = 0, parser_errors = 0, parse_result = 0;
+        parse_source(source, lexer_errors, parser_errors, parse_result);
+        EXPECT_GT(parser_errors, 0);
+    }
+}

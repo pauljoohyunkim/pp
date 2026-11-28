@@ -64,6 +64,7 @@ static PP_AST_Node* pp_parser_create_operator_declaration(PP_Parser* parser);
 static PP_AST_Node* pp_parser_create_extern_function_declaration(PP_Parser* parser);
 static PP_AST_Node* pp_parser_create_extern_lambda_declaration(PP_Parser* parser);
 static PP_AST_Node* pp_parser_create_extern_operator_declaration(PP_Parser* parser);
+static PP_AST_Node* pp_parser_create_extern_variable_declaration(PP_Parser* parser);
 static PP_AST_Node* pp_parser_create_struct_declaration(PP_Parser* parser, bool is_packed);
 static PP_AST_Node* pp_parser_create_typedef_declaration(PP_Parser* parser);
 static PP_AST_Node* pp_parser_create_newtype_declaration(PP_Parser* parser);
@@ -308,9 +309,12 @@ static PP_AST_Node* pp_parser_create_program_node(PP_Parser* parser) {
                 } else if (next_tt == PP_TT_OPERATOR) {
                     pp_parser_consume_token(parser, PP_TT_EXTERN);
                     decl = pp_parser_create_extern_operator_declaration(parser);
+                } else if (next_tt == PP_TT_LET) {
+                    pp_parser_consume_token(parser, PP_TT_EXTERN);
+                    decl = pp_parser_create_extern_variable_declaration(parser);
                 } else {
                     pp_error_list_push_error(parser->error_list, pp_parser_current_loc(parser),
-                                             "Expected 'func' or 'lambda' after 'extern'");
+                                             "Expected 'func', 'lambda', 'operator' or 'let' after 'extern'");
                     pp_parser_sync(parser);
                 }
                 break;
@@ -1824,6 +1828,22 @@ error_cleanup:
     free(params);
     pp_ast_root_free(return_type);
     pp_ast_root_free(body);
+    pp_ast_root_free(node);
+    return NULL;
+}
+
+static PP_AST_Node* pp_parser_create_extern_variable_declaration(PP_Parser* parser) {
+    PP_AST_Node* node = NULL;
+    NULL_POINTER_ERROR_HANDLE(parser);
+    node = pp_parser_create_variable_decl(parser);
+    NULL_POINTER_ERROR_HANDLE(node);
+    node->variable_declaration.is_extern = true;
+    {
+        PP_Token* semi_tok = pp_parser_consume_token(parser, PP_TT_SEMICOLON);
+        NULL_POINTER_ERROR_HANDLE(semi_tok);
+    }
+    return node;
+error_cleanup:
     pp_ast_root_free(node);
     return NULL;
 }

@@ -112,7 +112,10 @@ Signed, `float`, and `bool` constants cannot be array sizes.
 
 Global variables must be initialized with a compile-time constant expression. Reference types are disallowed at global scope.
 
-* Initializer must be `constexpr`.
+* Initializer must be `constexpr` (this is a limitation on *initialization*, not on storage: a global is an
+  ordinary mutable object at run time).
+* Storage defined in another translation unit is declared with [`extern let`](03-declarations.md#external-variables)
+  and has no initializer.
 * Lists and strings may only be initialized to empty at global scope.
   Non-empty list initializers and non-empty string literals are rejected.
 * Struct globals cannot contain reference fields.

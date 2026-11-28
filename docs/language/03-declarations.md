@@ -41,6 +41,33 @@ External functions:
 extern func pp_print_string :: (str :: string) -> void;
 ```
 
+## External variables
+
+`extern let` declares global storage that is defined outside the current translation unit, normally in
+C. It is a declaration only: there is no initializer, and the symbol is resolved by the linker.
+
+```pp
+extern let ticks     :: const uint64;              // read-only, defined in C
+extern let stdin_fd  :: ptr[File];                 // mutable pointer storage
+extern let table     :: [int32 : 4u];              // fixed-size array
+extern let on_tick   :: func[(int32) -> void];     // slot holding a code pointer
+```
+
+Rules:
+
+* The type is mandatory and must be a complete value type. `void`, references and handle types are
+  rejected, exactly as for an ordinary global variable.
+* An initializer is rejected: the storage is initialized by its defining translation unit.
+* `const` is allowed and means PP may read but not write the object.
+* An extern variable is ordinary runtime global storage. It can be read, written, indexed, and
+  addressed (`@x`), subject to the usual `const` rules.
+* The same name may be declared `extern let` more than once with an identical type, and a definition
+  may appear before or after its `extern` declaration. Conflicting types are an error.
+* PP-defined globals use external linkage too, so C code can reference them in the same way.
+
+Because the declaration may be repeated, `extern let` is the intended way to expose C globals from a
+`.ppi` prelude shared by several translation units.
+
 ## Lambdas
 
 ```pp

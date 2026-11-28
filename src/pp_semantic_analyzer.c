@@ -162,6 +162,7 @@ static int pp_semantic_analyzer_full_analyze_pure_callable(PP_SemanticAnalyzer* 
 static int pp_semantic_analyzer_full_analyze_operator_decl(PP_SemanticAnalyzer* sa, PP_AST_Node* node);
 static int pp_semantic_analyzer_full_analyze_lambda_decl(PP_SemanticAnalyzer* sa, PP_AST_Node* node);
 static int pp_semantic_analyzer_full_analyze_global_variable_decl(PP_SemanticAnalyzer* sa, PP_AST_Node* node);
+static int pp_semantic_analyzer_full_analyze_extern_variable_decl(PP_SemanticAnalyzer* sa, PP_AST_Node* node);
 static int pp_semantic_analyzer_full_analyze_constant_decl(PP_SemanticAnalyzer* sa, PP_AST_Node* node);
 
 /* Function Bodies */
@@ -2257,44 +2258,52 @@ static int pp_semantic_analyzer_build_global_table_variable_decl(PP_SemanticAnal
     assert(node->variable_declaration.var_decl->node_type == PP_AST_ParamDeclarationNode);
     assert(node->variable_declaration.var_decl->param_declaration.identifier);
     PPSymbol* symbol = NULL;
-
-    // Duplicate symbol check
-    if (pp_symbol_table_lookup(sa->gst, node->variable_declaration.var_decl->param_declaration.identifier, false)) {
-        pp_error_list_push_error(sa->error_list, node->loc, "Symbol '%s' previously defined.",
-                                 node->variable_declaration.var_decl->param_declaration.identifier);
-        goto error_cleanup;
-    }
+    const char* name = node->variable_declaration.var_decl->param_declaration.identifier;
+    // An extern variable has storage defined elsewhere, so it is a declaration, not a definition.
+    bool is_extern = node->variable_declaration.is_extern;
 
     const PPType* var_type =
         pp_type_from_type_node(sa, node->variable_declaration.var_decl->param_declaration.type_expr);
     if (!var_type) {
-        pp_error_list_push_error(sa->error_list, node->loc, "Invalid type for variable '%s'",
-                                 node->variable_declaration.var_decl->param_declaration.identifier);
+        pp_error_list_push_error(sa->error_list, node->loc, "Invalid type for variable '%s'", name);
+        goto error_cleanup;
+    }
+    if (var_type->kind == PP_TK_Void) {
+        pp_error_list_push_error(sa->error_list, node->loc, "Global variable '%s' cannot have type void.", name);
         goto error_cleanup;
     }
     if (pp_type_is_reference(var_type)) {
-        pp_error_list_push_error(sa->error_list, node->loc, "Global variable '%s' cannot be a reference",
-                                 node->variable_declaration.var_decl->param_declaration.identifier);
+        pp_error_list_push_error(sa->error_list, node->loc, "Global variable '%s' cannot be a reference", name);
         goto error_cleanup;
     }
 
     // A handle is owned by the scope that declares it, so it cannot outlive a function body.
     if (pp_type_mentions_handle(var_type)) {
-        pp_error_list_push_error(sa->error_list, node->loc, "Global variable '%s' cannot have a handle type",
-                                 node->variable_declaration.var_decl->param_declaration.identifier);
+        pp_error_list_push_error(sa->error_list, node->loc, "Global variable '%s' cannot have a handle type", name);
         goto error_cleanup;
     }
 
-    symbol = pp_symbol_create(var_type, false, false, true, true, false);
+    // Duplicate handling: an `extern let` declaration may repeat (a prelude is prepended to every unit),
+    // and a definition may appear before or after its extern declaration. Merge identical types.
+    PPSymbol* existing = pp_symbol_table_lookup_mut(sa->gst, name, false);
+    if (existing) {
+        if (!pp_type_equal(existing->type, var_type) || (existing->is_definition && !is_extern)) {
+            pp_error_list_push_error(sa->error_list, node->loc, "Symbol '%s' previously defined.", name);
+            goto error_cleanup;
+        }
+        // A definition that follows its extern declaration upgrades the declaration in place.
+        if (!is_extern) { existing->is_definition = true; }
+        return 1;
+    }
+
+    symbol = pp_symbol_create(var_type, false, false, true, !is_extern, false);
     if (!symbol) {
-        pp_error_list_push_error(sa->error_list, node->loc, "Failed to allocate symbol for variable '%s'",
-                                 node->variable_declaration.var_decl->param_declaration.identifier);
+        pp_error_list_push_error(sa->error_list, node->loc, "Failed to allocate symbol for variable '%s'", name);
         goto error_cleanup;
     }
 
-    if (!pp_symbol_table_push(sa->gst, node->variable_declaration.var_decl->param_declaration.identifier, symbol)) {
-        pp_error_list_push_error(sa->error_list, node->loc, "Failed to register variable '%s'",
-                                 node->variable_declaration.var_decl->param_declaration.identifier);
+    if (!pp_symbol_table_push(sa->gst, name, symbol)) {
+        pp_error_list_push_error(sa->error_list, node->loc, "Failed to register variable '%s'", name);
         goto error_cleanup;
     }
     symbol = NULL;
@@ -3524,7 +3533,11 @@ static int pp_semantic_analyzer_full_analyze(PP_SemanticAnalyzer* sa) {
                 }
                 break;
             case PP_AST_VariableDeclarationNode:
-                pp_semantic_analyzer_full_analyze_global_variable_decl(sa, decl);
+                if (decl->variable_declaration.is_extern) {
+                    pp_semantic_analyzer_full_analyze_extern_variable_decl(sa, decl);
+                } else {
+                    pp_semantic_analyzer_full_analyze_global_variable_decl(sa, decl);
+                }
                 break;
             case PP_AST_ConstantDeclarationNode:
                 // Already handled in step 3.5
@@ -4185,10 +4198,50 @@ static int pp_semantic_analyzer_full_analyze_global_variable_decl(PP_SemanticAna
 
         // For const variable, track constexpr.
         if (pp_type_is_const(variable_symbol->type)) { variable_symbol->is_constexpr = true; }
-
-        // Global variable is always escapable.
-        variable_symbol->is_escapable_ref = true;
     }
+
+    // Global storage outlives every frame, so a reference to it is always escapable. This must not
+    // depend on the initializer: a zero-initialized global (`let g :: int32;`) is just as escapable.
+    variable_symbol->is_escapable_ref = true;
+
+    return 1;
+
+error_cleanup:
+    return 0;
+}
+
+/* Pass 2 - Extern Variable Declaration Checklist:
+ * [x] Look up the global symbol and verify it exists.
+ * [x] Reject an initializer: extern storage is initialized outside this translation unit.
+ * [x] If the type is a struct, its layout must have been analyzed so codegen can lower it.
+ * [x] Mark the symbol escapable (global storage outlives every frame).
+ * [x] Do not mark it constexpr: there is no PP-side initializer whose value could be folded.
+ */
+static int pp_semantic_analyzer_full_analyze_extern_variable_decl(PP_SemanticAnalyzer* sa, PP_AST_Node* node) {
+    assert(sa);
+    assert(node);
+    assert(node->node_type == PP_AST_VariableDeclarationNode);
+    assert(node->variable_declaration.is_extern);
+    assert(node->variable_declaration.var_decl->node_type == PP_AST_ParamDeclarationNode);
+
+    const char* name = node->variable_declaration.var_decl->param_declaration.identifier;
+    PPSymbol* variable_symbol = pp_symbol_table_lookup_mut(sa->gst, name, false);
+    NULL_POINTER_ERROR_HANDLE(variable_symbol);
+
+    if (node->variable_declaration.initializer) {
+        pp_error_list_push_error(sa->error_list, node->loc, "Extern variable '%s' cannot have an initializer.", name);
+        goto error_cleanup;
+    }
+
+    if (variable_symbol->type->kind == PP_TK_Struct) {
+        if (!variable_symbol->type->type.pp_type_struct.layout) {
+            pp_error_list_push_error(sa->error_list, node->loc, "Struct \"%s\" could not be previously analyzed.",
+                                     name);
+            goto error_cleanup;
+        }
+    }
+
+    variable_symbol->is_escapable_ref = true;
 
     return 1;
 
