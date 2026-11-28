@@ -2195,6 +2195,33 @@ int pp_code_generator_generate(PP_CodeGenerator* cg) {
         if (!pp_environment_backend_push_val_map(cg->global_env_b, sym, fn)) { goto error_cleanup; }
     }
 
+    // Pre-declare every global variable that is a declaration only (`extern let`).
+    // LLVMAddGlobal without an initializer produces `@name = external global T`, i.e. a
+    // declaration whose storage is resolved by the linker.
+    for (size_t i = 0; i < cg->gst->count; i++) {
+        const char* name = cg->gst->names[i];
+        const PPSymbol* sym = cg->gst->symbols[i];
+        if (!sym) continue;
+        if (sym->is_callable_decl || sym->is_constant_decl) continue;
+        if (!sym->is_global || sym->is_definition) continue;
+        if (pp_environment_backend_lookup_val(cg->global_env_b, sym, false)) continue;
+
+        LLVMValueRef llvm_global = LLVMGetNamedGlobal(cg->mod, name);
+        if (!llvm_global) {
+            LLVMTypeRef llvm_type = pp_environment_backend_lookup_type(cg, sym->type);
+            if (!llvm_type) {
+                pp_error_list_push_error(cg->error_list,
+                                         (PP_SourceLoc){.filename = "<internal>", .line = 0, .column = 0},
+                                         "Cannot lower the type of extern variable '%s'", name);
+                goto error_cleanup;
+            }
+            llvm_global = LLVMAddGlobal(cg->mod, llvm_type, name);
+            NULL_POINTER_ERROR_HANDLE(llvm_global);
+            LLVMSetLinkage(llvm_global, LLVMExternalLinkage);
+        }
+        if (!pp_environment_backend_push_val_map(cg->global_env_b, sym, llvm_global)) { goto error_cleanup; }
+    }
+
     for (unsigned int i = 0; i < cg->program->program.decl_count; i++) {
         const PP_AST_Node* statement = cg->program->program.decls[i];
         NULL_POINTER_ERROR_HANDLE(statement);
@@ -2206,6 +2233,9 @@ int pp_code_generator_generate(PP_CodeGenerator* cg) {
             case PP_AST_StructDeclarationNode:
                 break;
             case PP_AST_VariableDeclarationNode:
+                /* An extern variable is a declaration: its storage symbol was created in the
+                 * pre-declare pass and must never be given an initializer here. */
+                if (statement->variable_declaration.is_extern) break;
                 pp_code_generator_emit_global_variable(cg, cg->gst, cg->global_env_b, statement);
                 break;
             case PP_AST_ConstantDeclarationNode:

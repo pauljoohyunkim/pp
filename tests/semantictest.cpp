@@ -3246,3 +3246,133 @@ TEST(SemanticTest, PackedStructFieldAccess) {
         "}\n",
         "packed struct fields are readable and writable");
 }
+
+TEST(SemanticTest, ExternVariableReadWrite) {
+    expect_semantic_accept(
+        "extern let counter :: int32;\n"
+        "extern let limit :: const int32;\n"
+        "func main :: () -> int32 {\n"
+        "    counter = counter + 1;\n"
+        "    return counter - limit;\n"
+        "}\n",
+        "extern variables are readable and writable");
+}
+
+TEST(SemanticTest, ExternVariableWithInitializerRejected) {
+    expect_semantic_reject(
+        "extern let counter :: int32 = 5;\n"
+        "func main :: () -> int32 { return counter; }\n",
+        "extern variable cannot have an initializer");
+}
+
+TEST(SemanticTest, ExternVariableReferenceRejected) {
+    expect_semantic_reject(
+        "extern let counter :: int32&;\n"
+        "func main :: () -> int32 { return 0; }\n",
+        "extern variable cannot be a reference");
+}
+
+TEST(SemanticTest, ExternVariableVoidRejected) {
+    expect_semantic_reject(
+        "extern let nothing :: void;\n"
+        "func main :: () -> int32 { return 0; }\n",
+        "extern variable cannot have type void");
+}
+
+TEST(SemanticTest, ExternVariableHandleRejected) {
+    expect_semantic_reject(
+        "extern func pp_close :: (fd :: int32) -> void;\n"
+        "handle File :: int32 drop pp_close;\n"
+        "extern let file :: File;\n"
+        "func main :: () -> int32 { return 0; }\n",
+        "extern variable cannot have a handle type");
+}
+
+TEST(SemanticTest, ExternVariableConstAssignmentRejected) {
+    expect_semantic_reject(
+        "extern let limit :: const int32;\n"
+        "func main :: () -> int32 {\n"
+        "    limit = 1;\n"
+        "    return 0;\n"
+        "}\n",
+        "const extern variable is not assignable");
+}
+
+TEST(SemanticTest, ExternVariableDuplicateDeclarationMerged) {
+    expect_semantic_accept(
+        "extern let counter :: int32;\n"
+        "extern let counter :: int32;\n"
+        "func main :: () -> int32 { return counter; }\n",
+        "identical extern redeclarations merge");
+}
+
+TEST(SemanticTest, ExternVariableConflictingRedeclarationRejected) {
+    expect_semantic_reject(
+        "extern let counter :: int32;\n"
+        "extern let counter :: int64;\n"
+        "func main :: () -> int32 { return 0; }\n",
+        "conflicting extern redeclarations are an error");
+}
+
+TEST(SemanticTest, ExternVariableDeclarationThenDefinition) {
+    expect_semantic_accept(
+        "extern let counter :: int32;\n"
+        "let counter :: int32 = 7;\n"
+        "func main :: () -> int32 { return counter; }\n",
+        "a definition may follow its extern declaration");
+}
+
+TEST(SemanticTest, ExternVariableDeclarationAfterDefinition) {
+    expect_semantic_accept(
+        "let counter :: int32 = 7;\n"
+        "extern let counter :: int32;\n"
+        "func main :: () -> int32 { return counter; }\n",
+        "an extern declaration may follow the definition");
+}
+
+TEST(SemanticTest, ExternVariablePointerArrayAndAddressOf) {
+    expect_semantic_accept(
+        "extern let table :: [int32 : 4u];\n"
+        "extern let counter :: int32;\n"
+        "extern let cell :: ptr[int32];\n"
+        "func main :: () -> int32 {\n"
+        "    table[0uz] = 1;\n"
+        "    let p :: ptr[int32] = @counter;\n"
+        "    $p = 2;\n"
+        "    $cell = 3;\n"
+        "    return table[0uz] + counter;\n"
+        "}\n",
+        "extern variables of array and pointer types are addressable");
+}
+
+TEST(SemanticTest, ExternVariableCallableType) {
+    expect_semantic_accept(
+        "extern let on_tick :: func[(int32) -> int32];\n"
+        "func main :: () -> int32 { return on_tick(1); }\n",
+        "an extern variable may hold a code pointer");
+}
+
+TEST(SemanticTest, ExternVariableStructType) {
+    expect_semantic_accept(
+        "struct Reg { lo :: uint32; hi :: uint32; }\n"
+        "extern let reg :: Reg;\n"
+        "func main :: () -> int32 {\n"
+        "    reg.lo = 3u;\n"
+        "    return reg.lo as int32;\n"
+        "}\n",
+        "an extern variable may have a struct type");
+}
+
+TEST(SemanticTest, ZeroInitializedGlobalEscapingReference) {
+    // Regression: the escapable flag used to be set only when a global had an initializer, so a
+    // zero-initialized global wrongly looked like a dangling reference.
+    expect_semantic_accept(
+        "let g :: int32;\n"
+        "func get_global :: () -> int32& { return g; }\n"
+        "func main :: () -> int32 {\n"
+        "    let r :: int32& = get_global();\n"
+        "    r = 5;\n"
+        "    return g;\n"
+        "}\n",
+        "a zero-initialized global yields an escapable reference");
+}

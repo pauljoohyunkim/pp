@@ -3940,3 +3940,94 @@ TEST(CodeGenTest, PackedStructLayoutAndAccessAlignment) {
     }
     if (error_msg) LLVMDisposeMessage(error_msg);
 }
+
+TEST(CodeGenTest, ExternVariableEmitsDeclarationOnly) {
+    const char* source =
+        "extern let counter :: int32;\n"
+        "func main :: () -> int32 {\n"
+        "    counter = counter + 1;\n"
+        "    return counter;\n"
+        "}\n";
+    int lexer_errors = 0, parser_errors = 0, semantic_errors = 0, codegen_result = 0;
+    auto cg = std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(
+        run_codegen(source, lexer_errors, parser_errors, semantic_errors, codegen_result), pp_code_generator_free);
+    ASSERT_NE(cg.get(), nullptr);
+    EXPECT_EQ(lexer_errors, 0);
+    EXPECT_EQ(parser_errors, 0);
+    EXPECT_EQ(semantic_errors, 0);
+    EXPECT_EQ(codegen_result, 1);
+    assert_ir_contains(cg.get(), "@counter = external global i32");
+    assert_ir_not_contains(cg.get(), "@counter = global");
+    assert_ir_contains(cg.get(), "ptr @counter");
+    char* error_msg = nullptr;
+    LLVMBool broken = LLVMVerifyModule(cg->mod, LLVMReturnStatusAction, &error_msg);
+    if (broken) {
+        std::string msg = error_msg ? error_msg : "unknown";
+        if (error_msg) LLVMDisposeMessage(error_msg);
+        FAIL() << "LLVMVerifyModule failed: " << msg;
+    }
+    if (error_msg) LLVMDisposeMessage(error_msg);
+}
+
+TEST(CodeGenTest, ExternVariableThenDefinitionEmitsSingleDefinition) {
+    const char* source =
+        "extern let counter :: int32;\n"
+        "let counter :: int32 = 7;\n"
+        "func main :: () -> int32 { return counter; }\n";
+    int lexer_errors = 0, parser_errors = 0, semantic_errors = 0, codegen_result = 0;
+    auto cg = std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(
+        run_codegen(source, lexer_errors, parser_errors, semantic_errors, codegen_result), pp_code_generator_free);
+    ASSERT_NE(cg.get(), nullptr);
+    EXPECT_EQ(lexer_errors + parser_errors + semantic_errors, 0);
+    EXPECT_EQ(codegen_result, 1);
+    assert_ir_contains(cg.get(), "@counter = global i32 7");
+    assert_ir_not_contains(cg.get(), "@counter = external global");
+    assert_ir_not_contains(cg.get(), "@counter.1");
+}
+
+TEST(CodeGenTest, DefinitionThenExternVariableEmitsSingleDefinition) {
+    const char* source =
+        "let counter :: int32 = 7;\n"
+        "extern let counter :: int32;\n"
+        "func main :: () -> int32 { return counter; }\n";
+    int lexer_errors = 0, parser_errors = 0, semantic_errors = 0, codegen_result = 0;
+    auto cg = std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(
+        run_codegen(source, lexer_errors, parser_errors, semantic_errors, codegen_result), pp_code_generator_free);
+    ASSERT_NE(cg.get(), nullptr);
+    EXPECT_EQ(lexer_errors + parser_errors + semantic_errors, 0);
+    EXPECT_EQ(codegen_result, 1);
+    assert_ir_contains(cg.get(), "@counter = global i32 7");
+    assert_ir_not_contains(cg.get(), "@counter = external global");
+    assert_ir_not_contains(cg.get(), "@counter.1");
+}
+
+TEST(CodeGenTest, ExternVariableAggregateAndCallableLowering) {
+    const char* source =
+        "extern let table :: [int32 : 4u];\n"
+        "extern let on_tick :: func[(int32) -> int32];\n"
+        "extern let cell :: ptr[int32];\n"
+        "func main :: () -> int32 {\n"
+        "    table[0uz] = 1;\n"
+        "    $cell = 2;\n"
+        "    return on_tick(3);\n"
+        "}\n";
+    int lexer_errors = 0, parser_errors = 0, semantic_errors = 0, codegen_result = 0;
+    auto cg = std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(
+        run_codegen(source, lexer_errors, parser_errors, semantic_errors, codegen_result), pp_code_generator_free);
+    ASSERT_NE(cg.get(), nullptr);
+    EXPECT_EQ(lexer_errors, 0);
+    EXPECT_EQ(parser_errors, 0);
+    EXPECT_EQ(semantic_errors, 0);
+    EXPECT_EQ(codegen_result, 1);
+    assert_ir_contains(cg.get(), "@table = external global [4 x i32]");
+    assert_ir_contains(cg.get(), "@on_tick = external global ptr");
+    assert_ir_contains(cg.get(), "@cell = external global ptr");
+    char* error_msg = nullptr;
+    LLVMBool broken = LLVMVerifyModule(cg->mod, LLVMReturnStatusAction, &error_msg);
+    if (broken) {
+        std::string msg = error_msg ? error_msg : "unknown";
+        if (error_msg) LLVMDisposeMessage(error_msg);
+        FAIL() << "LLVMVerifyModule failed: " << msg;
+    }
+    if (error_msg) LLVMDisposeMessage(error_msg);
+}

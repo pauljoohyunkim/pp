@@ -131,6 +131,10 @@ struct PP_AST_Node {
         struct {                      /* VariableDeclaration */
             PP_AST_Node* var_decl;    /* ParamDeclaration */
             PP_AST_Node* initializer; /* optional expression */
+            /* Declared with `extern let name :: type;`: storage is defined elsewhere (normally in C).
+             * An extern variable has no initializer and is emitted as an LLVM external global
+             * declaration only. */
+            bool is_extern;
         } variable_declaration;
 
         struct {                      /* ConstantDeclaration */

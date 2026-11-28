@@ -15,6 +15,7 @@
                               | <extern_operator_decl>
                               | <struct_decl>
                               | <variable_decl> ";"
+                              | <extern_variable_decl>
                               | <constant_decl> ";"
                               | <typedef_decl> ";"
                               | <newtype_decl> ";"
@@ -57,6 +58,7 @@
                               | <expression> ";"
 
 <variable_decl>             ::= "let" <param_decl> [ "=" <expression> ]
+<extern_variable_decl>      ::= "extern" "let" <identifier> "::" <type> ";"
 <constant_decl>             ::= "constant" <identifier> "::" <type> "=" <expression>
 
 <assignment_stmt>           ::= <expression> <assignment_op> <expression>

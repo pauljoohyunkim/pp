@@ -3,7 +3,9 @@
 * Standard library documentation is deferred for beta. See `pp_std` repository for stdlib.
 * No modules yet; all code is in single files.
 * No templates/generics.
-* Global variables must be constexpr; no runtime globals.
+* Global variable *initializers* must be constexpr; there is no dynamic initialization at global scope.
+  Global storage itself is a normal runtime object, and `extern let` declares storage defined in another
+  translation unit.
 * `--freestanding` disables the heap-backed `string` and list types, and forces unoptimized IR so the
   object never references heap or `memcpy`/`memset` libcalls. It is not a bare-metal target; linking
   still uses `cc`.
