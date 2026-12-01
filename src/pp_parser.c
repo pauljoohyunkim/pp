@@ -1054,6 +1054,7 @@ static PP_AST_Node* pp_parser_create_expression_ext(PP_Parser* parser, unsigned 
                         pp_ast_root_free(lhs);
                         lhs = NULL;
                         lhs = node;
+                        node = NULL;
                         arguments = NULL;
                         arg_count = 0;
                         arg_capacity = 0;
@@ -1070,6 +1071,7 @@ static PP_AST_Node* pp_parser_create_expression_ext(PP_Parser* parser, unsigned 
                         pp_ast_root_free(lhs);
                         lhs = NULL;
                         lhs = node;
+                        node = NULL;
                         arguments = NULL;
                         arg_count = 0;
                         arg_capacity = 0;
@@ -1086,6 +1088,7 @@ static PP_AST_Node* pp_parser_create_expression_ext(PP_Parser* parser, unsigned 
                         pp_ast_root_free(lhs);
                         lhs = NULL;
                         lhs = node;
+                        node = NULL;
                         arguments = NULL;
                         arg_count = 0;
                         arg_capacity = 0;
@@ -1098,6 +1101,7 @@ static PP_AST_Node* pp_parser_create_expression_ext(PP_Parser* parser, unsigned 
                         node->function_call.arg_capacity = arg_capacity;
                         node->function_call.decoration = NULL;
                         lhs = node;
+                        node = NULL;
                         arguments = NULL;
                     }
                 } else {
@@ -1109,6 +1113,7 @@ static PP_AST_Node* pp_parser_create_expression_ext(PP_Parser* parser, unsigned 
                     node->function_call.arg_capacity = arg_capacity;
                     node->function_call.decoration = NULL;
                     lhs = node;
+                    node = NULL;
                     arguments = NULL;
                 }
             } else if (op_type == PP_TT_LEFT_SQUARE_BRACKET) {
@@ -1124,6 +1129,7 @@ static PP_AST_Node* pp_parser_create_expression_ext(PP_Parser* parser, unsigned 
                 node->array_list_access.index = index_expr;
                 node->array_list_access.decoration = NULL;
                 lhs = node;
+                node = NULL;
                 index_expr = NULL;
             } else if (op_type == PP_TT_PERIOD) {
                 {
@@ -1172,6 +1178,7 @@ static PP_AST_Node* pp_parser_create_expression_ext(PP_Parser* parser, unsigned 
             node->cast_expression.type_expr = type_node;
             node->cast_expression.decoration = NULL;
             lhs = node;
+            node = NULL;
             type_node = NULL;
             continue;
         }
@@ -1185,6 +1192,7 @@ static PP_AST_Node* pp_parser_create_expression_ext(PP_Parser* parser, unsigned 
         node->binary_expression.right = rhs;
         node->binary_expression.decoration = NULL;
         lhs = node;
+        node = NULL;
         rhs = NULL;
     }
     return lhs;
