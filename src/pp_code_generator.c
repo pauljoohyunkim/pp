@@ -5168,8 +5168,12 @@ static LLVMValueRef pp_code_generator_generate_rvalue_collection_init(PP_CodeGen
                     return NULL;
                 }
             }
+            // `LLVMConstArray` builds `[count x ElementTy]`, so it must be given the
+            // element type, not the already-complete array type (which would nest an
+            // extra array dimension and mismatch the global's declared type).
+            LLVMTypeRef elem_llvm_type = LLVMGetElementType(llvm_array_type);
             LLVMValueRef result =
-                LLVMConstArray(llvm_array_type, const_vals, node->collection_initializer.element_count);
+                LLVMConstArray(elem_llvm_type, const_vals, node->collection_initializer.element_count);
             free(const_vals);
             return result;
         } else {
