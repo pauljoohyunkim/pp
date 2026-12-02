@@ -5157,10 +5157,18 @@ static LLVMValueRef pp_code_generator_generate_rvalue_collection_init(PP_CodeGen
         assert(llvm_array_type);
 
         if (!cg->current_function_type) {
+            // The constant's type must match the global's declared array type exactly.
+            // An undersized initializer is zero-filled to the declared length (per the
+            // initialization rules); `LLVMConstArray` derives its type from the element
+            // count it is given, so we must build a full-length element vector here.
+            LLVMTypeRef elem_llvm_type = LLVMGetElementType(llvm_array_type);
+            unsigned int declared_count = LLVMGetArrayLength(llvm_array_type);
+            unsigned int n = node->collection_initializer.element_count;
+            unsigned int copy_count = n < declared_count ? n : declared_count;
             LLVMValueRef* const_vals =
-                (LLVMValueRef*)calloc(node->collection_initializer.element_count, sizeof(LLVMValueRef));
+                (LLVMValueRef*)calloc(declared_count, sizeof(LLVMValueRef));
             if (!const_vals) return NULL;
-            for (unsigned int i = 0; i < node->collection_initializer.element_count; i++) {
+            for (unsigned int i = 0; i < copy_count; i++) {
                 const_vals[i] = pp_code_generator_generate_rvalue(cg, symbol_table, env_b,
                                                                   node->collection_initializer.elements[i]);
                 if (!const_vals[i]) {
@@ -5168,12 +5176,13 @@ static LLVMValueRef pp_code_generator_generate_rvalue_collection_init(PP_CodeGen
                     return NULL;
                 }
             }
+            for (unsigned int i = copy_count; i < declared_count; i++) {
+                const_vals[i] = LLVMConstNull(elem_llvm_type);
+            }
             // `LLVMConstArray` builds `[count x ElementTy]`, so it must be given the
             // element type, not the already-complete array type (which would nest an
             // extra array dimension and mismatch the global's declared type).
-            LLVMTypeRef elem_llvm_type = LLVMGetElementType(llvm_array_type);
-            LLVMValueRef result =
-                LLVMConstArray(elem_llvm_type, const_vals, node->collection_initializer.element_count);
+            LLVMValueRef result = LLVMConstArray(elem_llvm_type, const_vals, declared_count);
             free(const_vals);
             return result;
         } else {
