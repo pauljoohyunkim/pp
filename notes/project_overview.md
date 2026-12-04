@@ -8,6 +8,7 @@ This is a compiler implementation for a new programming language called "pp".
 - **Primitives**: `int32`, `float`, `bool`, `void`
 - **Type Modifiers**:
   - `const` - immutable after initialization
+  - `volatile` - memory that may change outside program control (MMIO / hardware buffers); loads/stores emitted with the LLVM `volatile` flag. Written after `const` (`const volatile T`).
   - `&` - reference type
 - **User-defined Types**:
   - `typedef` - creates an alias to existing type

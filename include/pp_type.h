@@ -45,6 +45,7 @@ typedef enum {
     PP_TK_List,
     PP_TK_Pointer,
     PP_TK_Const,
+    PP_TK_Volatile,
     PP_TK_Reference,
     PP_TK_Newtype,
     PP_TK_Function,
@@ -90,6 +91,10 @@ typedef struct PPType {
         struct {
             const struct PPType* const_of;
         } pp_type_const;
+
+        struct {
+            const struct PPType* volatile_of;
+        } pp_type_volatile;
 
         struct {
             const struct PPType* reference_to;

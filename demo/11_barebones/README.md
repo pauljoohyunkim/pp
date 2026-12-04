@@ -63,10 +63,12 @@ Removes `kernel_demo`, `kernel_demo.iso`, `boot.o`, `kernel.o`, and the `isodir/
 ## Notes
 
 * The kernel uses PP's `--freestanding` mode: no standard library, no runtime, direct hardware access via pointer casts.
-* The VGA buffer is a single global `ptr[uint16]` built from the constant address
-  (`let terminal_buffer :: ptr[uint16] = VGA_MEMORY as ptr[uint16];`). Cells are written with pointer
-  subscript, `terminal_buffer[y * VGA_WIDTH + x]`, so the backend scales the index by the 2-byte cell
-  size and the address is never narrowed through an integer: the same code is correct on a 64-bit target.
+* The VGA buffer is a single global `ptr[volatile uint16]` built from the constant address
+  (`let terminal_buffer :: ptr[volatile uint16] = VGA_MEMORY as ptr[volatile uint16];`). The buffer is
+  memory-mapped hardware, so `volatile` forces every cell access to be a real load/store that the compiler
+  cannot elide or reorder. Cells are written with pointer subscript, `terminal_buffer[y * VGA_WIDTH + x]`, so
+  the backend scales the index by the 2-byte cell size and the address is never narrowed through an integer:
+  the same code is correct on a 64-bit target.
 * `VGA_WIDTH`, `VGA_HEIGHT` and `VGA_MEMORY` are `usize`, the index type required by subscript, and
   `#hello_world - 1uz` passes the length without the string literal's NUL terminator.
 * Cursor position (`terminal_row`, `terminal_column`) is updated in `terminal_putchar`; line wrap at 80 columns, screen wrap at 25 rows (scrolls back to top in this minimal version).

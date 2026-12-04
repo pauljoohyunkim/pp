@@ -818,6 +818,7 @@ static PP_AST_Node* pp_parser_create_type(PP_Parser* parser) {
     PP_AST_Node* node = NULL;
     PP_AST_Node* wrapper = NULL;
     const PP_Token* const_tok = NULL;
+    const PP_Token* volatile_tok = NULL;
     NULL_POINTER_ERROR_HANDLE(parser);
     bool is_const = false;
     if (pp_parser_peek_token_type(parser, 0) == PP_TT_CONST) {
@@ -827,6 +828,15 @@ static PP_AST_Node* pp_parser_create_type(PP_Parser* parser) {
         }
         is_const = true;
     }
+    /* `volatile` may only follow `const`, never precede it (`volatile const` is rejected). */
+    bool is_volatile = false;
+    if (pp_parser_peek_token_type(parser, 0) == PP_TT_VOLATILE) {
+        {
+            volatile_tok = pp_parser_consume_token(parser, PP_TT_VOLATILE);
+            NULL_POINTER_ERROR_HANDLE(volatile_tok);
+        }
+        is_volatile = true;
+    }
     node = pp_parser_parse_collection_type(parser);
     NULL_POINTER_ERROR_HANDLE(node);
     bool is_ref = false;
@@ -834,10 +844,12 @@ static PP_AST_Node* pp_parser_create_type(PP_Parser* parser) {
         pp_parser_consume_token(parser, PP_TT_AMPERSAND);
         is_ref = true;
     }
-    wrapper =
-        pp_ast_node_create(PP_AST_TypeExpressionNode, is_const ? const_tok->loc : parser->tokens[parser->idx].loc);
+    PP_SourceLoc modifier_loc =
+        const_tok ? const_tok->loc : (volatile_tok ? volatile_tok->loc : parser->tokens[parser->idx].loc);
+    wrapper = pp_ast_node_create(PP_AST_TypeExpressionNode, modifier_loc);
     NULL_POINTER_ERROR_HANDLE(wrapper);
     wrapper->type_expression.is_const = is_const;
+    wrapper->type_expression.is_volatile = is_volatile;
     wrapper->type_expression.is_reference = is_ref;
     wrapper->type_expression.type_node = node;
     node = NULL; /* ownership transferred */

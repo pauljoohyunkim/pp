@@ -76,6 +76,7 @@ make && make -j
 
 Options:
 * `-h` Show help
+* `--version` Show pplang version and exit (`dev` for development builds; `make release` embeds `git describe --tags --always --dirty`)
 * `-v` Verbose output
 * `-c` Compile to object file
 * `-S` Compile to assembly file
@@ -157,8 +158,8 @@ My main use cases were:
 * User documentation at [docs](docs/), contributor's notes at [dev-docs](dev-docs/) as well as some of my personal notes during development in [notes](notes/) for book keeping.
 I still kept the discipline of reading through the changes that it made (at least briefly!)
 
-I am **NOT** a fan of having to pay for AI services, hence all usage of AI was limited to open-weight models.
-All models were either self-hosted, or available at free tier via Ollama cloud.
+I am **NOT** a fan of having to pay for AI services, hence all usage of AI was limited to free models.
+All models were either self-hosted, or available at free tier via Ollama cloud/Openrouter.
 
 Here is a list of models that I have used.
 * Muse-Glimmer 30b

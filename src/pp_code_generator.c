@@ -143,9 +143,10 @@ static LLVMValueRef pp_code_generator_l_value_to_r_value(PP_CodeGenerator* cg, c
 static unsigned pp_code_generator_type_align(PP_CodeGenerator* cg, const PPType* type);
 static unsigned pp_code_generator_lvalue_align(PP_CodeGenerator* cg, const PP_AST_Node* node);
 static LLVMValueRef pp_code_generator_build_aligned_load(PP_CodeGenerator* cg, LLVMTypeRef type, LLVMValueRef address,
-                                                         unsigned align, const char* name);
+                                                         unsigned align, bool is_volatile, const char* name);
 static void pp_code_generator_build_aligned_store(PP_CodeGenerator* cg, LLVMValueRef value, LLVMValueRef address,
-                                                  unsigned align);
+                                                  unsigned align, bool is_volatile);
+static bool pp_code_generator_type_is_volatile(const PPType* type);
 static LLVMValueRef pp_code_generator_generate_lvalue_identifier(PP_CodeGenerator* cg, PPSymbolTable* symbol_table,
                                                                  PP_Environment_Backend* env_b,
                                                                  const PP_AST_Node* node);
@@ -302,9 +303,13 @@ static void pp_code_generator_emit_drop(PP_CodeGenerator* cg, LLVMValueRef addre
     if (cg == NULL || address == NULL || type == NULL) return;
     if (pp_type_is_reference(type)) return;
 
-    // Unwrap const and newtype transparently
+    // Unwrap const, volatile and newtype transparently
     if (type->kind == PP_TK_Const) {
         pp_code_generator_emit_drop(cg, address, type->type.pp_type_const.const_of);
+        return;
+    }
+    if (type->kind == PP_TK_Volatile) {
+        pp_code_generator_emit_drop(cg, address, type->type.pp_type_volatile.volatile_of);
         return;
     }
     // A plain newtype is transparent, but a handle is not: it owns a resource and drops through its bound
@@ -475,9 +480,13 @@ static void pp_code_generator_emit_copy(PP_CodeGenerator* cg, LLVMValueRef dst, 
     if (cg == NULL || dst == NULL || src == NULL || type == NULL) return;
     if (pp_type_is_reference(type)) return;
 
-    // Unwrap const and newtype
+    // Unwrap const, volatile and newtype
     if (type->kind == PP_TK_Const) {
         pp_code_generator_emit_copy(cg, dst, src, type->type.pp_type_const.const_of);
+        return;
+    }
+    if (type->kind == PP_TK_Volatile) {
+        pp_code_generator_emit_copy(cg, dst, src, type->type.pp_type_volatile.volatile_of);
         return;
     }
     if (type->kind == PP_TK_Newtype) {
@@ -879,6 +888,11 @@ static void pp_debug_print_type_inner(const PPType* t) {
             pp_debug_print_type_inner(t->type.pp_type_const.const_of);
             printf(")");
             break;
+        case PP_TK_Volatile:
+            printf("Volatile(");
+            pp_debug_print_type_inner(t->type.pp_type_volatile.volatile_of);
+            printf(")");
+            break;
         case PP_TK_Newtype:
             printf("Newtype: %s", t->type.pp_type_newtype.name);
             break;
@@ -978,6 +992,9 @@ static LLVMTypeRef pp_backend_lower_type(PP_CodeGenerator* cg, const PPType* typ
 
         case PP_TK_Const:
             return pp_backend_lower_type(cg, type->type.pp_type_const.const_of);
+
+        case PP_TK_Volatile:
+            return pp_backend_lower_type(cg, type->type.pp_type_volatile.volatile_of);
 
         case PP_TK_Pointer:
         case PP_TK_Reference:
@@ -1584,6 +1601,11 @@ static LLVMMetadataRef pp_code_generator_get_di_type(PP_CodeGenerator* cg, const
             break;
         case PP_TK_Const: {
             const PPType* underlying = t->type.pp_type_const.const_of;
+            result = pp_code_generator_get_di_type(cg, underlying);
+            break;
+        }
+        case PP_TK_Volatile: {
+            const PPType* underlying = t->type.pp_type_volatile.volatile_of;
             result = pp_code_generator_get_di_type(cg, underlying);
             break;
         }
@@ -2612,15 +2634,18 @@ static int pp_code_generator_generate_variable_declaration_statement(PP_CodeGene
     }
 
     const PP_AST_Node* initializer_node = stmt->variable_declaration.initializer;
+    const bool var_is_volatile = pp_code_generator_type_is_volatile(var_type);
     if (pp_type_is_reference(var_type)) {
         // Initializer must exist.
         assert(initializer_node);
         LLVMValueRef var_initializer = pp_code_generator_generate_lvalue(cg, symbol_table, env_b, initializer_node);
         assert(var_initializer);
-        LLVMBuildStore(cg->builder, var_initializer, llvm_var_alloca);
+        LLVMValueRef init_store = LLVMBuildStore(cg->builder, var_initializer, llvm_var_alloca);
+        if (var_is_volatile) { LLVMSetVolatile(init_store, 1); }
     } else {
         if (initializer_node == NULL) {
-            LLVMBuildStore(cg->builder, LLVMConstNull(llvm_var_type), llvm_var_alloca);
+            LLVMValueRef init_store = LLVMBuildStore(cg->builder, LLVMConstNull(llvm_var_type), llvm_var_alloca);
+            if (var_is_volatile) { LLVMSetVolatile(init_store, 1); }
         } else {
             const PP_AST_Decoration* init_decor = pp_ast_get_decoration(initializer_node);
             assert(init_decor);
@@ -2629,7 +2654,8 @@ static int pp_code_generator_generate_variable_declaration_statement(PP_CodeGene
                 LLVMValueRef var_initializer =
                     pp_code_generator_generate_rvalue(cg, symbol_table, env_b, initializer_node);
                 assert(var_initializer);
-                LLVMBuildStore(cg->builder, var_initializer, llvm_var_alloca);
+                LLVMValueRef init_store = LLVMBuildStore(cg->builder, var_initializer, llvm_var_alloca);
+                if (var_is_volatile) { LLVMSetVolatile(init_store, 1); }
             } else {
                 // Lvalue source for owning type → copy
                 LLVMValueRef src_ptr = pp_code_generator_generate_lvalue(cg, symbol_table, env_b, initializer_node);
@@ -2697,7 +2723,8 @@ static int pp_code_generator_generate_assignment_statement(PP_CodeGenerator* cg,
         // strings and lists; without it the overwritten value leaks.
         if (needs_drop) { pp_code_generator_emit_drop(cg, llvm_lhs, lhs_storage_type); }
         pp_code_generator_build_aligned_store(cg, llvm_rhs, llvm_lhs,
-                                              pp_code_generator_lvalue_align(cg, stmt->assignment.lhs));
+                                              pp_code_generator_lvalue_align(cg, stmt->assignment.lhs),
+                                              pp_code_generator_type_is_volatile(lhs_storage_type));
         return 1;
     }
 
@@ -2747,7 +2774,8 @@ static int pp_code_generator_generate_assignment_statement(PP_CodeGenerator* cg,
                     LLVMValueRef ptr_field = LLVMBuildInsertValue(cg->builder, undef, raw_ptr, 0, "str_new_ptr");
                     LLVMValueRef new_str = LLVMBuildInsertValue(cg->builder, ptr_field, total_len, 1, "str_new");
                     pp_code_generator_build_aligned_store(cg, new_str, llvm_lhs,
-                                                          pp_code_generator_lvalue_align(cg, stmt->assignment.lhs));
+                                                          pp_code_generator_lvalue_align(cg, stmt->assignment.lhs),
+                                                          pp_code_generator_type_is_volatile(lhs_storage_type));
                     // No need to continue with generic store
                     return 1;
                 }
@@ -2840,7 +2868,8 @@ static int pp_code_generator_generate_assignment_statement(PP_CodeGenerator* cg,
     }
 
     pp_code_generator_build_aligned_store(cg, llvm_val, llvm_lhs,
-                                          pp_code_generator_lvalue_align(cg, stmt->assignment.lhs));
+                                          pp_code_generator_lvalue_align(cg, stmt->assignment.lhs),
+                                          pp_code_generator_type_is_volatile(lhs_storage_type));
     return 1;
 }
 
@@ -3544,6 +3573,8 @@ static unsigned pp_code_generator_type_align(PP_CodeGenerator* cg, const PPType*
     switch (type->kind) {
         case PP_TK_Const:
             return pp_code_generator_type_align(cg, type->type.pp_type_const.const_of);
+        case PP_TK_Volatile:
+            return pp_code_generator_type_align(cg, type->type.pp_type_volatile.volatile_of);
         case PP_TK_Newtype:
             return pp_code_generator_type_align(cg, type->type.pp_type_newtype.underlying);
         case PP_TK_Reference:
@@ -3587,8 +3618,22 @@ static unsigned pp_code_generator_lvalue_align(PP_CodeGenerator* cg, const PP_AS
     }
 }
 
+static bool pp_code_generator_type_is_volatile(const PPType* type) {
+    if (!type) return false;
+    switch (type->kind) {
+        case PP_TK_Volatile:
+            return true;
+        case PP_TK_Const:
+            return pp_code_generator_type_is_volatile(type->type.pp_type_const.const_of);
+        case PP_TK_Reference:
+            return pp_code_generator_type_is_volatile(type->type.pp_type_reference.reference_to);
+        default:
+            return false;
+    }
+}
+
 static LLVMValueRef pp_code_generator_build_aligned_load(PP_CodeGenerator* cg, LLVMTypeRef type, LLVMValueRef address,
-                                                         unsigned align, const char* name) {
+                                                         unsigned align, bool is_volatile, const char* name) {
     LLVMValueRef load = NULL;
     assert(cg);
     assert(type);
@@ -3598,11 +3643,12 @@ static LLVMValueRef pp_code_generator_build_aligned_load(PP_CodeGenerator* cg, L
     /* Without an explicit alignment LLVM assumes the type's ABI alignment, which over-claims for a
      * field inside a packed struct. */
     LLVMSetAlignment(load, align == 0 ? 1 : align);
+    if (is_volatile) { LLVMSetVolatile(load, 1); }
     return load;
 }
 
 static void pp_code_generator_build_aligned_store(PP_CodeGenerator* cg, LLVMValueRef value, LLVMValueRef address,
-                                                  unsigned align) {
+                                                  unsigned align, bool is_volatile) {
     LLVMValueRef store = NULL;
     assert(cg);
     assert(value);
@@ -3610,6 +3656,7 @@ static void pp_code_generator_build_aligned_store(PP_CodeGenerator* cg, LLVMValu
     store = LLVMBuildStore(cg->builder, value, address);
     assert(store);
     LLVMSetAlignment(store, align == 0 ? 1 : align);
+    if (is_volatile) { LLVMSetVolatile(store, 1); }
 }
 
 static LLVMValueRef pp_code_generator_l_value_to_r_value(PP_CodeGenerator* cg, const PPType* type, LLVMValueRef lvalue,
@@ -3628,7 +3675,9 @@ static LLVMValueRef pp_code_generator_l_value_to_r_value(PP_CodeGenerator* cg, c
     LLVMTypeRef llvm_type = pp_environment_backend_lookup_type(cg, underlying_type);
     assert(llvm_type);
 
-    llvm_val = pp_code_generator_build_aligned_load(cg, llvm_type, lvalue, align, "lval_to_rval");
+    llvm_val =
+        pp_code_generator_build_aligned_load(cg, llvm_type, lvalue, align,
+                                             pp_code_generator_type_is_volatile(underlying_type), "lval_to_rval");
     assert(llvm_val);
 
     return llvm_val;
@@ -5117,7 +5166,7 @@ static LLVMValueRef pp_code_generator_generate_rvalue_struct_init(PP_CodeGenerat
                 unsigned field_align = pp_code_generator_type_align(cg, layout->fields[i].field_type);
                 unsigned struct_align = pp_code_generator_type_align(cg, struct_type);
                 pp_code_generator_build_aligned_store(cg, field_vals[i], field_ptr,
-                                                      field_align < struct_align ? field_align : struct_align);
+                                                      field_align < struct_align ? field_align : struct_align, false);
             }
         }
         result = LLVMBuildLoad2(cg->builder, llvm_struct_type, tmp_slot, "struct_init_val");
@@ -5165,8 +5214,7 @@ static LLVMValueRef pp_code_generator_generate_rvalue_collection_init(PP_CodeGen
             unsigned int declared_count = LLVMGetArrayLength(llvm_array_type);
             unsigned int n = node->collection_initializer.element_count;
             unsigned int copy_count = n < declared_count ? n : declared_count;
-            LLVMValueRef* const_vals =
-                (LLVMValueRef*)calloc(declared_count, sizeof(LLVMValueRef));
+            LLVMValueRef* const_vals = (LLVMValueRef*)calloc(declared_count, sizeof(LLVMValueRef));
             if (!const_vals) return NULL;
             for (unsigned int i = 0; i < copy_count; i++) {
                 const_vals[i] = pp_code_generator_generate_rvalue(cg, symbol_table, env_b,

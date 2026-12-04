@@ -174,6 +174,7 @@ struct PP_AST_Node {
 
         struct { /* TypeExpression */
             bool is_const;
+            bool is_volatile;
             bool is_reference;
             const char* identifier_name; /* identifier for named types, NULL for primitives */
             PP_AST_TypeKind kind;

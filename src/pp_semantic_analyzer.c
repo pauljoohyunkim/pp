@@ -200,6 +200,7 @@ static int pp_semantic_analyzer_check_identifier_expression(PP_SemanticAnalyzer*
                                                             PP_AST_Node* expr);
 static int pp_semantic_analyzer_check_array_list_access_expression(PP_SemanticAnalyzer* sa, PPSymbolTable* symbol_table,
                                                                    PP_AST_Node* expr);
+static const PPType* pp_type_strip_top_volatile(const PPType* type);
 static int pp_semantic_analyzer_check_member_access_expression(PP_SemanticAnalyzer* sa, PPSymbolTable* symbol_table,
                                                                PP_AST_Node* expr);
 static int pp_semantic_analyzer_check_struct_initializer_expression(PP_SemanticAnalyzer* sa,
@@ -514,6 +515,9 @@ static bool pp_type_contains_reference_impl(const PPType* t, const PPType** stac
         case PP_TK_Const:
             result = pp_type_contains_reference_impl(t->type.pp_type_const.const_of, stack, depth + 1);
             break;
+        case PP_TK_Volatile:
+            result = pp_type_contains_reference_impl(t->type.pp_type_volatile.volatile_of, stack, depth + 1);
+            break;
         case PP_TK_Array:
             result = pp_type_contains_reference_impl(t->type.pp_type_array.element_type, stack, depth + 1);
             break;
@@ -599,6 +603,8 @@ static bool pp_type_handle_scan_impl(const PPType* t, bool through_references, c
                                             depth + 1);
         case PP_TK_Const:
             return pp_type_handle_scan_impl(t->type.pp_type_const.const_of, through_references, stack, depth + 1);
+        case PP_TK_Volatile:
+            return pp_type_handle_scan_impl(t->type.pp_type_volatile.volatile_of, through_references, stack, depth + 1);
         case PP_TK_Array:
             return pp_type_handle_scan_impl(t->type.pp_type_array.element_type, through_references, stack, depth + 1);
         case PP_TK_List:
@@ -1199,11 +1205,61 @@ static const PPType* pp_type_from_type_node(PP_SemanticAnalyzer* sa, const PP_AS
         }
     }
 
+    if (type_node->type_expression.is_volatile) {
+        // Canonicalize volatile for arrays/lists by pushing it inward (mirrors const).
+        if (gtt_registered_type &&
+            (gtt_registered_type->kind == PP_TK_Array || gtt_registered_type->kind == PP_TK_List)) {
+            const PPType* elem = NULL;
+            size_t sz = 0;
+            if (gtt_registered_type->kind == PP_TK_Array) {
+                elem = gtt_registered_type->type.pp_type_array.element_type;
+                sz = gtt_registered_type->type.pp_type_array.size;
+            } else {
+                elem = gtt_registered_type->type.pp_type_list.element_type;
+            }
+            PPType* volatile_elem = pp_type_create(PP_TK_Volatile);
+            if (!volatile_elem) goto error_cleanup;
+            volatile_elem->type.pp_type_volatile.volatile_of = elem;
+            const PPType* volatile_elem_interned = pp_global_type_table_intern(sa->gtt, volatile_elem);
+            volatile_elem = NULL;
+            if (!volatile_elem_interned) goto error_cleanup;
+            temp_type =
+                (gtt_registered_type->kind == PP_TK_Array) ? pp_type_create(PP_TK_Array) : pp_type_create(PP_TK_List);
+            if (!temp_type) goto error_cleanup;
+            if (gtt_registered_type->kind == PP_TK_Array) {
+                temp_type->type.pp_type_array.element_type = volatile_elem_interned;
+                temp_type->type.pp_type_array.size = sz;
+            } else {
+                temp_type->type.pp_type_list.element_type = volatile_elem_interned;
+            }
+            gtt_registered_type = pp_global_type_table_intern(sa->gtt, temp_type);
+            temp_type = NULL;
+            if (!gtt_registered_type) goto error_cleanup;
+        } else {
+            // Regular volatile wrapping for non-collection types
+            temp_type = pp_type_create(PP_TK_Volatile);
+            if (!temp_type) {
+                pp_error_list_push_error(sa->error_list, type_node->loc, "Failed to create volatile type");
+                goto error_cleanup;
+            }
+            temp_type->type.pp_type_volatile.volatile_of = gtt_registered_type;
+            gtt_registered_type = pp_global_type_table_intern(sa->gtt, temp_type);
+            temp_type = NULL;
+            if (!gtt_registered_type) {
+                pp_error_list_push_error(sa->error_list, type_node->loc, "Failed to intern volatile type");
+                goto error_cleanup;
+            }
+        }
+    }
+
     if (type_node->type_expression.is_reference) {
         // Disallow mixing pointer and reference, with one exception: a handle is a nominal resource
         // token, not a pointer, so `Handle&` / `const Handle&` borrows the owning slot.
         const PPType* referent = gtt_registered_type;
-        while (referent && referent->kind == PP_TK_Const) { referent = referent->type.pp_type_const.const_of; }
+        while (referent && (referent->kind == PP_TK_Const || referent->kind == PP_TK_Volatile)) {
+            referent = (referent->kind == PP_TK_Const) ? referent->type.pp_type_const.const_of
+                                                       : referent->type.pp_type_volatile.volatile_of;
+        }
         if (!pp_type_is_handle(referent) &&
             (pp_type_is_pointer(gtt_registered_type) || pp_type_contains_pointer(gtt_registered_type))) {
             pp_error_list_push_error(sa->error_list, type_node->loc, "Reference cannot contain pointer");
@@ -3425,6 +3481,9 @@ static int pp_semantic_analyzer_struct_cycle_detect(PP_SemanticAnalyzer* sa, con
                 case PP_TK_Const:
                     t = t->type.pp_type_const.const_of;
                     continue;
+                case PP_TK_Volatile:
+                    t = t->type.pp_type_volatile.volatile_of;
+                    continue;
                 case PP_TK_Reference:
                 case PP_TK_List:
                     /* Non-by-value edge: stop following */
@@ -4431,6 +4490,15 @@ static int pp_semantic_analyzer_full_analyze_variable_declaration(PP_SemanticAna
         const PPType* decayed_initializer_type = pp_type_decay(sa->gtt, initializer_decor->resolved_type);
         assert(decayed_symbol_type);
         assert(decayed_initializer_type);
+        /* Reading/initializing a volatile-qualified slot deals in plain values: the volatile
+         * qualifier constrains the storage, not the value. Strip a top-level volatile from both
+         * sides before matching (const is already removed by decay). */
+        if (decayed_symbol_type->kind == PP_TK_Volatile) {
+            decayed_symbol_type = decayed_symbol_type->type.pp_type_volatile.volatile_of;
+        }
+        if (decayed_initializer_type->kind == PP_TK_Volatile) {
+            decayed_initializer_type = decayed_initializer_type->type.pp_type_volatile.volatile_of;
+        }
 
         // Static string literal size check for [uint8 : N] initialization
         if (node->variable_declaration.initializer &&
@@ -4531,6 +4599,11 @@ static int pp_semantic_analyzer_full_analyze_return_statement(PP_SemanticAnalyze
     const PPType* decayed_return_type =
         pp_type_decay(sa->gtt, sa->current_function_type->type.pp_type_function.return_type);
     const PPType* decayed_expr_type = pp_type_decay(sa->gtt, expr_decor->resolved_type);
+    /* Reading a volatile lvalue yields an unqualified rvalue, so strip a top-level volatile
+     * from the returned expression before matching. */
+    if (decayed_expr_type->kind == PP_TK_Volatile) {
+        decayed_expr_type = decayed_expr_type->type.pp_type_volatile.volatile_of;
+    }
     if (!pp_type_equal(decayed_return_type, decayed_expr_type)) {
         pp_error_list_push_error(sa->error_list, node->loc,
                                  "Return type and expression type in the return statement do not match.");
@@ -4625,8 +4698,8 @@ static int pp_semantic_analyzer_full_analyze_assignment_statement(PP_SemanticAna
         goto error_cleanup;
     }
 
-    const PPType* decayed_lhs_type = pp_type_decay(sa->gtt, lhs_decor->resolved_type);
-    const PPType* decayed_rhs_type = pp_type_decay(sa->gtt, rhs_decor->resolved_type);
+    const PPType* decayed_lhs_type = pp_type_strip_top_volatile(pp_type_decay(sa->gtt, lhs_decor->resolved_type));
+    const PPType* decayed_rhs_type = pp_type_strip_top_volatile(pp_type_decay(sa->gtt, rhs_decor->resolved_type));
     NULL_POINTER_ERROR_HANDLE(decayed_lhs_type);
     NULL_POINTER_ERROR_HANDLE(decayed_rhs_type);
 
@@ -5437,12 +5510,12 @@ static int pp_semantic_analyzer_check_binary_expression(PP_SemanticAnalyzer* sa,
     const PPType* rhs_type = rhs_decoration->resolved_type;
     assert(lhs_type);
 
-    const PPType* decayed_lhs_type = pp_type_decay(sa->gtt, lhs_type);
+    const PPType* decayed_lhs_type = pp_type_strip_top_volatile(pp_type_decay(sa->gtt, lhs_type));
     if (!decayed_lhs_type) {
         pp_error_list_push_error(sa->error_list, expr->loc, "Decaying type failure");
         goto error_cleanup;
     }
-    const PPType* decayed_rhs_type = pp_type_decay(sa->gtt, rhs_type);
+    const PPType* decayed_rhs_type = pp_type_strip_top_volatile(pp_type_decay(sa->gtt, rhs_type));
     if (!decayed_rhs_type) {
         pp_error_list_push_error(sa->error_list, expr->loc, "Decaying type failure");
         goto error_cleanup;
@@ -6407,6 +6480,33 @@ error_cleanup:
  * [x] Const propagation from base to element
  * [x] Reference ban for collection element types already enforced at type construction
  */
+static bool pp_type_is_volatile(const PPType* type) {
+    if (!type) return false;
+    switch (type->kind) {
+        case PP_TK_Volatile:
+            return true;
+        case PP_TK_Const:
+            return pp_type_is_volatile(type->type.pp_type_const.const_of);
+        case PP_TK_Array:
+            return pp_type_is_volatile(type->type.pp_type_array.element_type);
+        case PP_TK_List:
+            return pp_type_is_volatile(type->type.pp_type_list.element_type);
+        case PP_TK_Pointer:
+            return pp_type_is_volatile(type->type.pp_type_pointer.pointee);
+        case PP_TK_Newtype:
+            return pp_type_is_volatile(type->type.pp_type_newtype.underlying);
+        default:
+            return false;
+    }
+}
+
+/* Strip a top-level volatile qualifier. Reading a volatile lvalue yields an unqualified
+ * rvalue, so rvalue-consuming checks compare against this unqualified type. */
+static const PPType* pp_type_strip_top_volatile(const PPType* type) {
+    if (type && type->kind == PP_TK_Volatile) { return type->type.pp_type_volatile.volatile_of; }
+    return type;
+}
+
 static int pp_semantic_analyzer_check_array_list_access_expression(PP_SemanticAnalyzer* sa, PPSymbolTable* symbol_table,
                                                                    PP_AST_Node* expr) {
     PP_AST_Decoration* decoration = NULL;
@@ -6515,6 +6615,19 @@ static int pp_semantic_analyzer_check_array_list_access_expression(PP_SemanticAn
         result_type = interned;
     }
 
+    // Volatile propagation from base to element (mirrors const). A pointer base is excluded: the
+    // pointee's own volatility is already part of its type (`ptr[volatile T]`).
+    if (!pointer_base && pp_type_is_volatile(base_decoration->resolved_type) && !pp_type_is_volatile(result_type)) {
+        pp_type_free(const_wrap);
+        const_wrap = pp_type_create(PP_TK_Volatile);
+        NULL_POINTER_ERROR_HANDLE(const_wrap);
+        const_wrap->type.pp_type_volatile.volatile_of = result_type;
+        const PPType* interned = pp_global_type_table_intern(sa->gtt, const_wrap);
+        const_wrap = NULL;
+        NULL_POINTER_ERROR_HANDLE(interned);
+        result_type = interned;
+    }
+
     // Value category: pointer subscript always denotes storage at the computed address, so it is an lvalue
     // even when the pointer itself is an rvalue (e.g. `(addr as ptr[uint16])[i]`). Collections only
     // preserve the base's category.
@@ -6606,6 +6719,17 @@ static int pp_semantic_analyzer_check_member_access_expression(PP_SemanticAnalyz
         const_wrap->type.pp_type_const.const_of = field_type;
         const PPType* interned = pp_global_type_table_intern(sa->gtt, const_wrap);
         const_wrap = NULL;
+        NULL_POINTER_ERROR_HANDLE(interned);
+        result_type = interned;
+    }
+
+    // Volatile propagation from base to field (mirrors const).
+    if (pp_type_is_volatile(base_decoration->resolved_type) && !pp_type_is_volatile(result_type) && !field_is_ref) {
+        PPType* volatile_wrap = pp_type_create(PP_TK_Volatile);
+        NULL_POINTER_ERROR_HANDLE(volatile_wrap);
+        volatile_wrap->type.pp_type_volatile.volatile_of = result_type;
+        const PPType* interned = pp_global_type_table_intern(sa->gtt, volatile_wrap);
+        volatile_wrap = NULL;
         NULL_POINTER_ERROR_HANDLE(interned);
         result_type = interned;
     }
@@ -7146,11 +7270,17 @@ static bool pp_type_is_callable(const PPType* type) {
 static bool pp_type_can_assign(const PPType* target, const PPType* source) {
     if (!target || !source) return false;
     if (target == source) return true;
-    // Strip const from source for assignability
+    // Strip const/volatile from source for assignability
     if (source->kind == PP_TK_Const) { return pp_type_can_assign(target, source->type.pp_type_const.const_of); }
+    if (source->kind == PP_TK_Volatile) {
+        return pp_type_can_assign(target, source->type.pp_type_volatile.volatile_of);
+    }
     if (target->kind != source->kind) {
-        // Allow assigning to const-wrapped target from inner source
+        // Allow assigning to const/volatile-wrapped target from inner source
         if (target->kind == PP_TK_Const) { return pp_type_can_assign(target->type.pp_type_const.const_of, source); }
+        if (target->kind == PP_TK_Volatile) {
+            return pp_type_can_assign(target->type.pp_type_volatile.volatile_of, source);
+        }
         return false;
     }
     switch (target->kind) {
@@ -7164,6 +7294,9 @@ static bool pp_type_can_assign(const PPType* target, const PPType* source) {
         }
         case PP_TK_Const:
             return pp_type_can_assign(target->type.pp_type_const.const_of, source->type.pp_type_const.const_of);
+        case PP_TK_Volatile:
+            return pp_type_can_assign(target->type.pp_type_volatile.volatile_of,
+                                      source->type.pp_type_volatile.volatile_of);
         case PP_TK_Array:
             if (target->type.pp_type_array.size != source->type.pp_type_array.size) return false;
             return pp_type_can_assign(target->type.pp_type_array.element_type, source->type.pp_type_array.element_type);

@@ -64,7 +64,8 @@ static int ensure_alias_capacity(PP_GlobalTypeTable* gtt) {
     return 1;
 }
 
-/* Minimal structural equality – pointer shortcut then kind match. Full recursive compare TODO */
+/* Structural equality: pointer shortcut, then kind match, then recursive compare of
+ * composite payloads. Struct and Newtype use nominal (by-name) equality; see their cases. */
 bool pp_type_equal(const PPType* a, const PPType* b) {
     if (a == b) return true;
     if (!a || !b) return false;
@@ -112,6 +113,10 @@ bool pp_type_equal(const PPType* a, const PPType* b) {
         case PP_TK_Const:
             /* recursively equal const_of */
             return pp_type_equal(a->type.pp_type_const.const_of, b->type.pp_type_const.const_of);
+
+        case PP_TK_Volatile:
+            /* recursively equal volatile_of */
+            return pp_type_equal(a->type.pp_type_volatile.volatile_of, b->type.pp_type_volatile.volatile_of);
 
         case PP_TK_Reference:
             /* recursively equal reference_to */
@@ -297,6 +302,21 @@ const PPType* pp_type_decay(PP_GlobalTypeTable* gtt, const PPType* type) {
         case PP_TK_Const:
             // Strip away constness
             return pp_type_decay(gtt, type->type.pp_type_const.const_of);
+        case PP_TK_Volatile: {
+            // Preserve volatility (it changes codegen), but decay the inner type.
+            const PPType* decayed_inner = pp_type_decay(gtt, type->type.pp_type_volatile.volatile_of);
+            NULL_POINTER_ERROR_HANDLE(decayed_inner);
+
+            tmp_type = pp_type_create(PP_TK_Volatile);
+            NULL_POINTER_ERROR_HANDLE(tmp_type);
+            tmp_type->type.pp_type_volatile.volatile_of = decayed_inner;
+
+            const PPType* decayed_volatile_type = pp_global_type_table_intern(gtt, tmp_type);
+            tmp_type = NULL;
+            NULL_POINTER_ERROR_HANDLE(decayed_volatile_type);
+
+            return decayed_volatile_type;
+        }
         case PP_TK_Bool:
         case PP_TK_Float:
         case PP_TK_Int8:
@@ -341,6 +361,23 @@ const PPType* pp_type_decay_cg(const PP_GlobalTypeTable* gtt, const PPType* type
             return type;
         case PP_TK_Const:
             return pp_type_decay_cg(gtt, type->type.pp_type_const.const_of);
+        case PP_TK_Volatile: {
+            // Preserve volatility (it changes codegen), but decay the inner type.
+            const PPType* decayed_inner = pp_type_decay_cg(gtt, type->type.pp_type_volatile.volatile_of);
+            if (!decayed_inner) goto error_cleanup;
+
+            tmp_type = pp_type_create(PP_TK_Volatile);
+            NULL_POINTER_ERROR_HANDLE(tmp_type);
+            tmp_type->type.pp_type_volatile.volatile_of = decayed_inner;
+
+            result = pp_global_type_table_find_type((PP_GlobalTypeTable*)gtt, tmp_type);
+
+            free(tmp_type);
+            tmp_type = NULL;
+
+            NULL_POINTER_ERROR_HANDLE(result);
+            return result;
+        }
         case PP_TK_Array: {
             const PPType* decayed_internal_type = pp_type_decay_cg(gtt, type->type.pp_type_array.element_type);
             if (!decayed_internal_type) goto error_cleanup;
