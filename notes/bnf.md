@@ -82,7 +82,7 @@
 
 ;; --- Type ---
 <type>                      ::= <mutability> <collection_type> [ "&" ]
-<mutability>                ::= "const" | ""
+<mutability>                ::= "const" | "const" "volatile" | "volatile" | ""
 <collection_type>           ::= "[" <type> [ ":" <expression> ] "]"
                               | <pointer_type>
                               | <callable_type>

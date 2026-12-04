@@ -25,6 +25,10 @@ The list is expected to grow. Future primitive types to support include:
 * Const means a variable cannot be modified after declaration.
 * Reference for a variable means modifying a reference variable changes the value of the source variable. Ownership still lies with the original variable.
 * Reference wraps const. eg: `const int32&` means "ref(const(int32))".
+* `volatile` is a type qualifier for memory that may change outside the program's control (e.g. MMIO / hardware buffers such as the VGA text buffer in `demo/11_barebones/`). Every load/store through a `volatile` type is emitted with the LLVM `volatile` flag, preventing the optimizer from eliding or reordering it.
+  * Written after `const`: the only accepted order is `const volatile T` (never `volatile const T`).
+  * Composes with pointers and arrays to qualify the pointee/element, e.g. `ptr[volatile uint16]`, `volatile [uint16 : N]`, `const volatile int32`.
+  * Reference still wraps everything: `volatile int32&` means `ref(volatile(int32))`.
 
 ## Function and Lambda
 * Function is a regular function in general purpose programming.
