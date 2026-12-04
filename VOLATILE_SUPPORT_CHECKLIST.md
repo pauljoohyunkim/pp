@@ -30,25 +30,24 @@ Legend: `[ ]` pending · `[x]` done · `[-]` won't do / N/A
 - [x] `src/pp_ast.c`: ensure no new owned resources (bool only) — verify free path unaffected
 
 ## 4. Type System
-- [ ] `include/pp_type.h`: add `PP_TK_Volatile` to `PPTypeKind`; add `pp_type_volatile { const PPType* volatile_of; }`
-- [ ] `src/pp_type.c` `pp_type_create`/`pp_type_free`: default switch safe (no owned alloc)
-- [ ] `src/pp_type.c` `pp_type_is_const` (~132): unwrap `PP_TK_Volatile` transparently
-- [ ] `src/pp_type.c` `pp_type_contains_pointer` (~180): recurse into `volatile_of`
-- [ ] `src/pp_type.c` `pp_type_needs_drop_impl` (~266): recurse into `volatile_of`
-- [ ] `src/pp_type.c` `pp_type_is_copyable_impl` (~346): recurse into `volatile_of`
-- [ ] `src/pp_type.c` `pp_type_is_trivially_copyable_impl` (~391): recurse into `volatile_of`
-- [ ] `src/pp_type_table.c` `pp_type_equal` (~72): add `PP_TK_Volatile` recursive compare
-- [ ] `src/pp_type_table.c` `pp_type_decay` (~230): **PRESERVE** volatile (do not strip) — resolve open question
-- [ ] `src/pp_type_table.c` `pp_type_decay_cg` (~333): **PRESERVE** volatile
+- [x] `include/pp_type.h`: add `PP_TK_Volatile` to `PPTypeKind`; add `pp_type_volatile { const PPType* volatile_of; }`
+- [x] `src/pp_type.c` `pp_type_create`/`pp_type_free`: default switch safe (no owned alloc)
+- [x] `src/pp_type.c` `pp_type_is_const` (~132): unwrap `PP_TK_Volatile` transparently
+- [x] `src/pp_type.c` `pp_type_contains_pointer` (~180): recurse into `volatile_of`
+- [x] `src/pp_type.c` `pp_type_needs_drop_impl` (~266): recurse into `volatile_of`
+- [x] `src/pp_type.c` `pp_type_is_copyable_impl` (~346): recurse into `volatile_of`
+- [x] `src/pp_type.c` `pp_type_is_trivially_copyable_impl` (~391): recurse into `volatile_of`
+- [x] `src/pp_type_table.c` `pp_type_equal` (~72): add `PP_TK_Volatile` recursive compare
+- [x] `src/pp_type_table.c` `pp_type_decay` (~230): **PRESERVE** volatile (do not strip) — decay inner, re-wrap, intern
+- [x] `src/pp_type_table.c` `pp_type_decay_cg` (~333): **PRESERVE** volatile (decay inner, re-wrap, find_type)
 
 ## 5. Semantic Analyzer
-- [ ] `src/pp_semantic_analyzer.c` `pp_type_contains_reference_impl` (~510): recurse into `volatile_of`
-- [ ] `src/pp_semantic_analyzer.c` `pp_type_handle_scan_impl` (~593): recurse into `volatile_of`
-- [ ] `src/pp_semantic_analyzer.c` `pp_type_from_type_node` (~925): wrap `PP_TK_Volatile`;
-      push volatile inward for arrays/lists like const (~1166); compose with const & reference
-- [ ] `src/pp_semantic_analyzer.c` `pp_type_can_assign` (~7146): unwrap `PP_TK_Volatile` (both sides)
-- [ ] `src/pp_semantic_analyzer.c` array/list access (~6420/6507): propagate volatile base->element like const
-- [ ] Reject `volatile` on non-addressable / rvalue-only contexts if needed (verify const rules)
+- [x] `src/pp_semantic_analyzer.c` `pp_type_contains_reference_impl` (~510): recurse into `volatile_of`
+- [x] `src/pp_semantic_analyzer.c` `pp_type_handle_scan_impl` (~593): recurse into `volatile_of`
+- [x] `src/pp_semantic_analyzer.c` `pp_type_from_type_node` (~925): wrap `PP_TK_Volatile`; push volatile inward for arrays/lists like const; compose with const & reference (referent unwrap strips const+volatile)
+- [x] `src/pp_semantic_analyzer.c` `pp_type_can_assign` (~7146): unwrap `PP_TK_Volatile` (both sides)
+- [x] `src/pp_semantic_analyzer.c` array/list access (~6420/6507): propagate volatile base->element like const (new `pp_type_is_volatile` helper); member access too
+- [x] Reject `volatile` on non-addressable / rvalue-only contexts if needed (verify const rules) — no extra rejection needed; mirrors const
 
 ## 6. Code Generator
 - [ ] `src/pp_code_generator.c` `pp_debug_print_type_inner` (~877): add `Volatile(...)` case

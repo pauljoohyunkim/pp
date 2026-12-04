@@ -129,6 +129,8 @@ bool pp_type_is_const(const PPType* type) {
             return pp_type_is_const(type->type.pp_type_pointer.pointee);
         case PP_TK_Newtype:
             return pp_type_is_const(type->type.pp_type_newtype.underlying);
+        case PP_TK_Volatile:
+            return pp_type_is_const(type->type.pp_type_volatile.volatile_of);
         case PP_TK_Const:
             return true;
         default:
@@ -179,6 +181,8 @@ bool pp_type_contains_pointer(const PPType* type) {
     switch (type->kind) {
         case PP_TK_Const:
             return pp_type_contains_pointer(type->type.pp_type_const.const_of);
+        case PP_TK_Volatile:
+            return pp_type_contains_pointer(type->type.pp_type_volatile.volatile_of);
         case PP_TK_Reference:
             return pp_type_contains_pointer(type->type.pp_type_reference.reference_to);
         case PP_TK_Array:
@@ -265,6 +269,8 @@ static bool pp_type_needs_drop_impl(const PPType* type, const PPType** stack, in
             return true;
         case PP_TK_Const:
             return pp_type_needs_drop_impl(type->type.pp_type_const.const_of, stack, depth + 1);
+        case PP_TK_Volatile:
+            return pp_type_needs_drop_impl(type->type.pp_type_volatile.volatile_of, stack, depth + 1);
         case PP_TK_Pointer:
             return false;
         case PP_TK_Array:
@@ -345,6 +351,8 @@ static bool pp_type_is_copyable_impl(const PPType* type, const PPType** stack, i
             return pp_type_is_copyable_impl(type->type.pp_type_newtype.underlying, stack, depth + 1);
         case PP_TK_Const:
             return pp_type_is_copyable_impl(type->type.pp_type_const.const_of, stack, depth + 1);
+        case PP_TK_Volatile:
+            return pp_type_is_copyable_impl(type->type.pp_type_volatile.volatile_of, stack, depth + 1);
         case PP_TK_Array:
             return pp_type_is_copyable_impl(type->type.pp_type_array.element_type, stack, depth + 1);
         default:
@@ -390,6 +398,8 @@ static bool pp_type_is_trivially_copyable_impl(const PPType* type, const PPType*
             return true;
         case PP_TK_Const:
             return pp_type_is_trivially_copyable_impl(type->type.pp_type_const.const_of, stack, depth + 1);
+        case PP_TK_Volatile:
+            return pp_type_is_trivially_copyable_impl(type->type.pp_type_volatile.volatile_of, stack, depth + 1);
         case PP_TK_Newtype:
             return pp_type_is_trivially_copyable_impl(type->type.pp_type_newtype.underlying, stack, depth + 1);
         case PP_TK_Array:
