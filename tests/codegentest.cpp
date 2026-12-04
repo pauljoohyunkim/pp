@@ -3949,8 +3949,11 @@ TEST(CodeGenTest, ExternVariableEmitsDeclarationOnly) {
         "    return counter;\n"
         "}\n";
     int lexer_errors = 0, parser_errors = 0, semantic_errors = 0, codegen_result = 0;
-    auto cg = std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(
-        run_codegen(source, lexer_errors, parser_errors, semantic_errors, codegen_result), pp_code_generator_free);
+    auto cg =
+        std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(run_codegen(source, lexer_errors,
+                                                                                         parser_errors, semantic_errors,
+                                                                                         codegen_result),
+                                                                             pp_code_generator_free);
     ASSERT_NE(cg.get(), nullptr);
     EXPECT_EQ(lexer_errors, 0);
     EXPECT_EQ(parser_errors, 0);
@@ -3975,8 +3978,11 @@ TEST(CodeGenTest, ExternVariableThenDefinitionEmitsSingleDefinition) {
         "let counter :: int32 = 7;\n"
         "func main :: () -> int32 { return counter; }\n";
     int lexer_errors = 0, parser_errors = 0, semantic_errors = 0, codegen_result = 0;
-    auto cg = std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(
-        run_codegen(source, lexer_errors, parser_errors, semantic_errors, codegen_result), pp_code_generator_free);
+    auto cg =
+        std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(run_codegen(source, lexer_errors,
+                                                                                         parser_errors, semantic_errors,
+                                                                                         codegen_result),
+                                                                             pp_code_generator_free);
     ASSERT_NE(cg.get(), nullptr);
     EXPECT_EQ(lexer_errors + parser_errors + semantic_errors, 0);
     EXPECT_EQ(codegen_result, 1);
@@ -3991,8 +3997,11 @@ TEST(CodeGenTest, DefinitionThenExternVariableEmitsSingleDefinition) {
         "extern let counter :: int32;\n"
         "func main :: () -> int32 { return counter; }\n";
     int lexer_errors = 0, parser_errors = 0, semantic_errors = 0, codegen_result = 0;
-    auto cg = std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(
-        run_codegen(source, lexer_errors, parser_errors, semantic_errors, codegen_result), pp_code_generator_free);
+    auto cg =
+        std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(run_codegen(source, lexer_errors,
+                                                                                         parser_errors, semantic_errors,
+                                                                                         codegen_result),
+                                                                             pp_code_generator_free);
     ASSERT_NE(cg.get(), nullptr);
     EXPECT_EQ(lexer_errors + parser_errors + semantic_errors, 0);
     EXPECT_EQ(codegen_result, 1);
@@ -4012,8 +4021,11 @@ TEST(CodeGenTest, ExternVariableAggregateAndCallableLowering) {
         "    return on_tick(3);\n"
         "}\n";
     int lexer_errors = 0, parser_errors = 0, semantic_errors = 0, codegen_result = 0;
-    auto cg = std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(
-        run_codegen(source, lexer_errors, parser_errors, semantic_errors, codegen_result), pp_code_generator_free);
+    auto cg =
+        std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(run_codegen(source, lexer_errors,
+                                                                                         parser_errors, semantic_errors,
+                                                                                         codegen_result),
+                                                                             pp_code_generator_free);
     ASSERT_NE(cg.get(), nullptr);
     EXPECT_EQ(lexer_errors, 0);
     EXPECT_EQ(parser_errors, 0);
@@ -4022,6 +4034,131 @@ TEST(CodeGenTest, ExternVariableAggregateAndCallableLowering) {
     assert_ir_contains(cg.get(), "@table = external global [4 x i32]");
     assert_ir_contains(cg.get(), "@on_tick = external global ptr");
     assert_ir_contains(cg.get(), "@cell = external global ptr");
+    char* error_msg = nullptr;
+    LLVMBool broken = LLVMVerifyModule(cg->mod, LLVMReturnStatusAction, &error_msg);
+    if (broken) {
+        std::string msg = error_msg ? error_msg : "unknown";
+        if (error_msg) LLVMDisposeMessage(error_msg);
+        FAIL() << "LLVMVerifyModule failed: " << msg;
+    }
+    if (error_msg) LLVMDisposeMessage(error_msg);
+}
+
+TEST(CodeGenTest, VolatileLocalInitAndAccess) {
+    const char* source =
+        "func main :: () -> int32 {\n"
+        "    let x :: volatile int32 = 1;\n"
+        "    x = 2;\n"
+        "    let y :: int32 = x;\n"
+        "    return y;\n"
+        "}\n";
+    int lexer_errors = 0, parser_errors = 0, semantic_errors = 0, codegen_result = 0;
+    auto cg =
+        std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(run_codegen(source, lexer_errors,
+                                                                                         parser_errors, semantic_errors,
+                                                                                         codegen_result),
+                                                                             pp_code_generator_free);
+    ASSERT_NE(cg.get(), nullptr);
+    EXPECT_EQ(lexer_errors, 0);
+    EXPECT_EQ(parser_errors, 0);
+    EXPECT_EQ(semantic_errors, 0);
+    EXPECT_EQ(codegen_result, 1);
+    // Initialization, assignment, and read of a volatile object are all volatile accesses.
+    assert_ir_contains(cg.get(), "store volatile i32 1");
+    assert_ir_contains(cg.get(), "store volatile i32 2");
+    assert_ir_contains(cg.get(), "load volatile i32");
+    // The non-volatile copy target is a plain store.
+    assert_ir_contains(cg.get(), "store i32 %");
+    char* error_msg = nullptr;
+    LLVMBool broken = LLVMVerifyModule(cg->mod, LLVMReturnStatusAction, &error_msg);
+    if (broken) {
+        std::string msg = error_msg ? error_msg : "unknown";
+        if (error_msg) LLVMDisposeMessage(error_msg);
+        FAIL() << "LLVMVerifyModule failed: " << msg;
+    }
+    if (error_msg) LLVMDisposeMessage(error_msg);
+}
+
+TEST(CodeGenTest, VolatilePointerPointeeSubscript) {
+    const char* source =
+        "func main :: () -> int32 {\n"
+        "    let buf :: ptr[volatile uint16] = nullptr[uint16] as ptr[volatile uint16];\n"
+        "    buf[0uz] = 42us;\n"
+        "    let v :: uint16 = buf[0uz];\n"
+        "    return v as int32;\n"
+        "}\n";
+    int lexer_errors = 0, parser_errors = 0, semantic_errors = 0, codegen_result = 0;
+    auto cg =
+        std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(run_codegen(source, lexer_errors,
+                                                                                         parser_errors, semantic_errors,
+                                                                                         codegen_result),
+                                                                             pp_code_generator_free);
+    ASSERT_NE(cg.get(), nullptr);
+    EXPECT_EQ(lexer_errors, 0);
+    EXPECT_EQ(parser_errors, 0);
+    EXPECT_EQ(semantic_errors, 0);
+    EXPECT_EQ(codegen_result, 1);
+    // The pointee is volatile, so the subscript store/load are volatile i16 ops.
+    assert_ir_contains(cg.get(), "store volatile i16 42");
+    assert_ir_contains(cg.get(), "load volatile i16");
+    char* error_msg = nullptr;
+    LLVMBool broken = LLVMVerifyModule(cg->mod, LLVMReturnStatusAction, &error_msg);
+    if (broken) {
+        std::string msg = error_msg ? error_msg : "unknown";
+        if (error_msg) LLVMDisposeMessage(error_msg);
+        FAIL() << "LLVMVerifyModule failed: " << msg;
+    }
+    if (error_msg) LLVMDisposeMessage(error_msg);
+}
+
+TEST(CodeGenTest, ConstVolatileInt32) {
+    const char* source =
+        "func main :: () -> int32 {\n"
+        "    let x :: const volatile int32 = 7;\n"
+        "    return x;\n"
+        "}\n";
+    int lexer_errors = 0, parser_errors = 0, semantic_errors = 0, codegen_result = 0;
+    auto cg =
+        std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(run_codegen(source, lexer_errors,
+                                                                                         parser_errors, semantic_errors,
+                                                                                         codegen_result),
+                                                                             pp_code_generator_free);
+    ASSERT_NE(cg.get(), nullptr);
+    EXPECT_EQ(lexer_errors, 0);
+    EXPECT_EQ(parser_errors, 0);
+    EXPECT_EQ(semantic_errors, 0);
+    EXPECT_EQ(codegen_result, 1);
+    assert_ir_contains(cg.get(), "store volatile i32 7");
+    assert_ir_contains(cg.get(), "load volatile i32");
+    char* error_msg = nullptr;
+    LLVMBool broken = LLVMVerifyModule(cg->mod, LLVMReturnStatusAction, &error_msg);
+    if (broken) {
+        std::string msg = error_msg ? error_msg : "unknown";
+        if (error_msg) LLVMDisposeMessage(error_msg);
+        FAIL() << "LLVMVerifyModule failed: " << msg;
+    }
+    if (error_msg) LLVMDisposeMessage(error_msg);
+}
+
+TEST(CodeGenTest, NonVolatileHasNoVolatileOps) {
+    const char* source =
+        "func main :: () -> int32 {\n"
+        "    let x :: int32 = 1;\n"
+        "    x = 2;\n"
+        "    return x;\n"
+        "}\n";
+    int lexer_errors = 0, parser_errors = 0, semantic_errors = 0, codegen_result = 0;
+    auto cg =
+        std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)>(run_codegen(source, lexer_errors,
+                                                                                         parser_errors, semantic_errors,
+                                                                                         codegen_result),
+                                                                             pp_code_generator_free);
+    ASSERT_NE(cg.get(), nullptr);
+    EXPECT_EQ(lexer_errors, 0);
+    EXPECT_EQ(parser_errors, 0);
+    EXPECT_EQ(semantic_errors, 0);
+    EXPECT_EQ(codegen_result, 1);
+    assert_ir_not_contains(cg.get(), "volatile");
     char* error_msg = nullptr;
     LLVMBool broken = LLVMVerifyModule(cg->mod, LLVMReturnStatusAction, &error_msg);
     if (broken) {

@@ -200,6 +200,7 @@ static int pp_semantic_analyzer_check_identifier_expression(PP_SemanticAnalyzer*
                                                             PP_AST_Node* expr);
 static int pp_semantic_analyzer_check_array_list_access_expression(PP_SemanticAnalyzer* sa, PPSymbolTable* symbol_table,
                                                                    PP_AST_Node* expr);
+static const PPType* pp_type_strip_top_volatile(const PPType* type);
 static int pp_semantic_analyzer_check_member_access_expression(PP_SemanticAnalyzer* sa, PPSymbolTable* symbol_table,
                                                                PP_AST_Node* expr);
 static int pp_semantic_analyzer_check_struct_initializer_expression(PP_SemanticAnalyzer* sa,
@@ -4598,6 +4599,11 @@ static int pp_semantic_analyzer_full_analyze_return_statement(PP_SemanticAnalyze
     const PPType* decayed_return_type =
         pp_type_decay(sa->gtt, sa->current_function_type->type.pp_type_function.return_type);
     const PPType* decayed_expr_type = pp_type_decay(sa->gtt, expr_decor->resolved_type);
+    /* Reading a volatile lvalue yields an unqualified rvalue, so strip a top-level volatile
+     * from the returned expression before matching. */
+    if (decayed_expr_type->kind == PP_TK_Volatile) {
+        decayed_expr_type = decayed_expr_type->type.pp_type_volatile.volatile_of;
+    }
     if (!pp_type_equal(decayed_return_type, decayed_expr_type)) {
         pp_error_list_push_error(sa->error_list, node->loc,
                                  "Return type and expression type in the return statement do not match.");
@@ -4692,8 +4698,8 @@ static int pp_semantic_analyzer_full_analyze_assignment_statement(PP_SemanticAna
         goto error_cleanup;
     }
 
-    const PPType* decayed_lhs_type = pp_type_decay(sa->gtt, lhs_decor->resolved_type);
-    const PPType* decayed_rhs_type = pp_type_decay(sa->gtt, rhs_decor->resolved_type);
+    const PPType* decayed_lhs_type = pp_type_strip_top_volatile(pp_type_decay(sa->gtt, lhs_decor->resolved_type));
+    const PPType* decayed_rhs_type = pp_type_strip_top_volatile(pp_type_decay(sa->gtt, rhs_decor->resolved_type));
     NULL_POINTER_ERROR_HANDLE(decayed_lhs_type);
     NULL_POINTER_ERROR_HANDLE(decayed_rhs_type);
 
@@ -5504,12 +5510,12 @@ static int pp_semantic_analyzer_check_binary_expression(PP_SemanticAnalyzer* sa,
     const PPType* rhs_type = rhs_decoration->resolved_type;
     assert(lhs_type);
 
-    const PPType* decayed_lhs_type = pp_type_decay(sa->gtt, lhs_type);
+    const PPType* decayed_lhs_type = pp_type_strip_top_volatile(pp_type_decay(sa->gtt, lhs_type));
     if (!decayed_lhs_type) {
         pp_error_list_push_error(sa->error_list, expr->loc, "Decaying type failure");
         goto error_cleanup;
     }
-    const PPType* decayed_rhs_type = pp_type_decay(sa->gtt, rhs_type);
+    const PPType* decayed_rhs_type = pp_type_strip_top_volatile(pp_type_decay(sa->gtt, rhs_type));
     if (!decayed_rhs_type) {
         pp_error_list_push_error(sa->error_list, expr->loc, "Decaying type failure");
         goto error_cleanup;
@@ -6492,6 +6498,13 @@ static bool pp_type_is_volatile(const PPType* type) {
         default:
             return false;
     }
+}
+
+/* Strip a top-level volatile qualifier. Reading a volatile lvalue yields an unqualified
+ * rvalue, so rvalue-consuming checks compare against this unqualified type. */
+static const PPType* pp_type_strip_top_volatile(const PPType* type) {
+    if (type && type->kind == PP_TK_Volatile) { return type->type.pp_type_volatile.volatile_of; }
+    return type;
 }
 
 static int pp_semantic_analyzer_check_array_list_access_expression(PP_SemanticAnalyzer* sa, PPSymbolTable* symbol_table,

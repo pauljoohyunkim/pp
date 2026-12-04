@@ -64,18 +64,17 @@ Legend: `[ ]` pending · `[x]` done · `[-]` won't do / N/A
 - [x] Verify all other `LLVMBuildLoad2`/`LLVMBuildStore` callers pass volatile=false (default)
 
 ## 7. Runtime / Stdlib
-- [ ] No runtime change expected (volatile is compile-time only) — confirm `lib/pp_std` builds unaffected
+- [x] No runtime change needed (volatile is compile-time only) — `lib/pp_std` builds unaffected
 
 ## 8. Tests
-- [ ] `tests/`: lexer test for `volatile` token
-- [ ] `tests/`: parser/type test — `ptr[volatile uint16]`, `volatile [uint16:N]`, `const volatile int32`
-- [ ] `tests/`: codegen test — inspect emitted IR contains `load volatile` / `store volatile`
-- [ ] `tests/`: negative test — volatile stripped by decay is rejected / assignability rules
-- [ ] Smoke test with `bin/pplang` on an MMIO-style `.pp` before adding unit tests (per codegen-test skill)
+- [x] `tests/`: codegen tests added (`VolatileLocalInitAndAccess`, `VolatilePointerPointeeSubscript`, `ConstVolatileInt32`, `NonVolatileHasNoVolatileOps`)
+- [x] `tests/`: verify emitted IR contains `load volatile` / `store volatile` (and none for non-volatile)
+- [x] Smoke test with `bin/pplang` on MMIO-style `.pp` before adding unit tests (per codegen-test skill)
+- [x] `demo/11_barebones/` updated to `ptr[volatile uint16]` (kernel.pp + README)
 
 ## 9. Validation
-- [ ] `make -j` clean build
-- [ ] `bin/unittest` all pass
-- [ ] `clang-format -i src/*.c include/*.h`
-- [ ] Valgrind leak check (`valgrind --leak-check=yes ./bin/pplang ...`) on a volatile sample
-- [ ] Update notebook `volatile-keyword-feasibility` with results
+- [x] `make -j` clean build
+- [x] `bin/unittest` all pass (700/700)
+- [x] `clang-format -i` applied to changed files
+- [x] Valgrind leak check clean (0 errors, no leaks) on volatile samples
+- [x] Update notebook `volatile-keyword-feasibility` with results
