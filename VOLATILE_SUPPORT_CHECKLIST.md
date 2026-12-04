@@ -50,19 +50,18 @@ Legend: `[ ]` pending · `[x]` done · `[-]` won't do / N/A
 - [x] Reject `volatile` on non-addressable / rvalue-only contexts if needed (verify const rules) — no extra rejection needed; mirrors const
 
 ## 6. Code Generator
-- [ ] `src/pp_code_generator.c` `pp_debug_print_type_inner` (~877): add `Volatile(...)` case
-- [ ] `src/pp_code_generator.c` `pp_backend_lower_type` (~979): unwrap `volatile_of`
-- [ ] `src/pp_code_generator.c` `pp_code_generator_get_di_type` (~1585): unwrap `volatile_of`
-- [ ] `src/pp_code_generator.c` `pp_code_generator_type_align` (~3545): unwrap `volatile_of`
-- [ ] `src/pp_code_generator.c` `pp_code_generator_emit_drop` (~306) / `_emit_copy` (~479): unwrap volatile
-- [ ] `src/pp_code_generator.c` `pp_code_generator_build_aligned_load` (~3591): add `is_volatile` param,
-      call `LLVMSetVolatile(load, 1)` when set
-- [ ] `src/pp_code_generator.c` `pp_code_generator_build_aligned_store` (~3604): add `is_volatile` param,
-      call `LLVMSetVolatile(store, 1)` when set
-- [ ] `src/pp_code_generator.c` `pp_code_generator_l_value_to_r_value` (~3615): detect volatile from type, pass through
-- [ ] `src/pp_code_generator.c` assignment stmt (~2653 / compound ~2844): detect volatile from lhs type, pass through
-- [ ] `src/pp_code_generator.c` array/list rvalue access (~3410/3435): detect volatile from element type, pass through
-- [ ] Verify all other `LLVMBuildLoad2`/`LLVMBuildStore` callers pass volatile=false (default)
+- [x] `src/pp_code_generator.c` `pp_debug_print_type_inner` (~877): add `Volatile(...)` case
+- [x] `src/pp_code_generator.c` `pp_backend_lower_type` (~979): unwrap `volatile_of`
+- [x] `src/pp_code_generator.c` `pp_code_generator_get_di_type` (~1585): unwrap `volatile_of`
+- [x] `src/pp_code_generator.c` `pp_code_generator_type_align` (~3545): unwrap `volatile_of`
+- [x] `src/pp_code_generator.c` `pp_code_generator_emit_drop` (~306) / `_emit_copy` (~479): unwrap volatile
+- [x] `src/pp_code_generator.c` `pp_code_generator_build_aligned_load` (~3591): add `is_volatile` param, `LLVMSetVolatile`
+- [x] `src/pp_code_generator.c` `pp_code_generator_build_aligned_store` (~3604): add `is_volatile` param, `LLVMSetVolatile`
+- [x] `src/pp_code_generator.c` `pp_code_generator_l_value_to_r_value` (~3615): detect via new `pp_code_generator_type_is_volatile` helper
+- [x] `src/pp_code_generator.c` assignment stmt (~2653 / compound ~2844): pass volatile from lhs_storage_type
+- [x] `src/pp_code_generator.c` array/list rvalue access (~3410/3435): volatile flows via element_type + l_value_to_r_value
+- [x] `src/pp_code_generator.c` variable-declaration initializer stores: set volatile when var type is volatile
+- [x] Verify all other `LLVMBuildLoad2`/`LLVMBuildStore` callers pass volatile=false (default)
 
 ## 7. Runtime / Stdlib
 - [ ] No runtime change expected (volatile is compile-time only) — confirm `lib/pp_std` builds unaffected

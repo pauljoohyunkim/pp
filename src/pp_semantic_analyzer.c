@@ -4489,6 +4489,15 @@ static int pp_semantic_analyzer_full_analyze_variable_declaration(PP_SemanticAna
         const PPType* decayed_initializer_type = pp_type_decay(sa->gtt, initializer_decor->resolved_type);
         assert(decayed_symbol_type);
         assert(decayed_initializer_type);
+        /* Reading/initializing a volatile-qualified slot deals in plain values: the volatile
+         * qualifier constrains the storage, not the value. Strip a top-level volatile from both
+         * sides before matching (const is already removed by decay). */
+        if (decayed_symbol_type->kind == PP_TK_Volatile) {
+            decayed_symbol_type = decayed_symbol_type->type.pp_type_volatile.volatile_of;
+        }
+        if (decayed_initializer_type->kind == PP_TK_Volatile) {
+            decayed_initializer_type = decayed_initializer_type->type.pp_type_volatile.volatile_of;
+        }
 
         // Static string literal size check for [uint8 : N] initialization
         if (node->variable_declaration.initializer &&
