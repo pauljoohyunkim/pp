@@ -17,6 +17,12 @@
 #define PPLANG_OPT_HELP 1002
 #define PPLANG_OPT_FREESTANDING 1003
 #define PPLANG_OPT_TARGET 1004
+#define PPLANG_OPT_VERSION 1005
+
+/* Version string. Overridden at build time (e.g. from `git describe --tags`); defaults to "dev". */
+#ifndef PPLANG_VERSION
+#define PPLANG_VERSION "dev"
+#endif
 
 /* Help continuation indent: lines up with the description column (32 = four 8-wide tab stops). */
 #define PPLANG_HELP_INDENT "                                "
@@ -90,6 +96,7 @@ int main(int argc, char** argv) {
                                         {"help", no_argument, 0, PPLANG_OPT_HELP},
                                         {"freestanding", no_argument, 0, PPLANG_OPT_FREESTANDING},
                                         {"target", required_argument, 0, PPLANG_OPT_TARGET},
+                                        {"version", no_argument, 0, PPLANG_OPT_VERSION},
                                         {0, 0, 0, 0}};
     while ((opt = getopt_long(argc, argv, "hcSvo:O:g", long_opts, NULL)) != -1) {
         switch (opt) {
@@ -97,6 +104,9 @@ int main(int argc, char** argv) {
             case PPLANG_OPT_HELP:
                 print_help();
                 exit_code = 1;
+                goto error_cleanup;
+            case PPLANG_OPT_VERSION:
+                printf("pplang %s\n", PPLANG_VERSION);
                 goto error_cleanup;
             case 'c':
                 to_object = true;
@@ -542,8 +552,9 @@ static PPLang_Filetype detect_filetype(const char* path) {
 static void print_help(void) {
     printf(
         "Usage: pplang [-h] [-v] [-c] [-S] [-o filename] [-O 0123] [--ppi file] [--freestanding] "
-        "[--target triple] [-I dir] src.pp\n");
+        "[--target triple] [--version] [-I dir] src.pp\n");
     printf("-h\t\t\t\tShow this help menu\n");
+    printf("--version\t\t\tShow pplang version and exit\n");
     printf("-v\t\t\t\tShow verbose output\n");
     printf("-g\t\t\t\tEmit DWARF debug information\n");
     printf("-c\t\t\t\tCompile to object file.\n");

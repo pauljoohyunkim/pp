@@ -13,6 +13,15 @@ PP is built and run with a standard LLVM-based toolchain.
 
 The compiler binary is `bin/pplang`.
 
+## Command-line Options
+
+* `./bin/pplang --version` – print the compiler version and exit
+* `./bin/pplang -h` (or `--help`) – show the full usage and option list
+
+The version string is `dev` for a normal development build. Release builds
+(`make release`) embed the value of `git describe --tags --always --dirty`, for
+example `pplang v0.1.2-6-g0bd5320`.
+
 ## Standard Library
 
 PP programs that use standard library functions must link `lib/pp_std/bin/pp_std.a` at build time:

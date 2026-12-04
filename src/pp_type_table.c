@@ -64,7 +64,8 @@ static int ensure_alias_capacity(PP_GlobalTypeTable* gtt) {
     return 1;
 }
 
-/* Minimal structural equality – pointer shortcut then kind match. Full recursive compare TODO */
+/* Structural equality: pointer shortcut, then kind match, then recursive compare of
+ * composite payloads. Struct and Newtype use nominal (by-name) equality; see their cases. */
 bool pp_type_equal(const PPType* a, const PPType* b) {
     if (a == b) return true;
     if (!a || !b) return false;

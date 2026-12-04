@@ -3,8 +3,15 @@ CC=clang
 CXX=clang++
 CFLAGS=-g -Wall -O0 -I$(INCLUDE) -MMD -MP $(shell llvm-config --cflags) $(CFLAGS_EXTRA)
 CXXFLAGS=$(CFLAGS)
-RELEASE_CFLAGS=-g -Wall -O2 -I$(INCLUDE) -MMD -MP $(shell llvm-config --cflags) $(CFLAGS_EXTRA)
+RELEASE_CFLAGS=-g -Wall -O2 -I$(INCLUDE) -MMD -MP $(shell llvm-config --cflags) $(CFLAGS_EXTRA) $(RELEASE_VERSION_FLAG)
 RELEASE_CXXFLAGS=$(RELEASE_CFLAGS)
+
+# Release builds embed the version from `git describe --tags` (falls back to the
+# commit hash, then "dev" via the #ifndef guard in src/pplang.c when not a git checkout).
+GIT_VERSION := $(shell git describe --tags --always --dirty 2>/dev/null)
+ifneq ($(GIT_VERSION),)
+RELEASE_VERSION_FLAG := -DPPLANG_VERSION='"$(GIT_VERSION)"'
+endif
 
 SRC=src
 OBJ=obj
