@@ -1016,7 +1016,33 @@ static PP_AST_Node* pp_parser_create_expression_ext(PP_Parser* parser, unsigned 
         /* Handle postfix call / index / member */
         if (op_type == PP_TT_LEFT_PARENTHESIS || op_type == PP_TT_LEFT_SQUARE_BRACKET || op_type == PP_TT_PERIOD ||
             op_type == PP_TT_COLON_COLON) {
-            if (op_type == PP_TT_LEFT_PARENTHESIS) {
+            if (op_type == PP_TT_LEFT_PARENTHESIS && lhs && lhs->node_type == PP_AST_IdentifierNode &&
+                lhs->identifier.identifier && strcmp(lhs->identifier.identifier, "sizeof") == 0) {
+                /* Reserved builtin sizeof(type): exactly one type operand. */
+                if (pp_parser_peek_token_type(parser, 0) == PP_TT_RIGHT_PARENTHESIS) {
+                    pp_error_list_push_error(parser->error_list, op_tok->loc, "sizeof requires exactly 1 argument");
+                    goto error_cleanup;
+                }
+                type_node = pp_parser_create_type(parser);
+                NULL_POINTER_ERROR_HANDLE(type_node);
+                if (pp_parser_peek_token_type(parser, 0) != PP_TT_RIGHT_PARENTHESIS) {
+                    pp_error_list_push_error(parser->error_list, pp_parser_current_loc(parser),
+                                             "sizeof requires exactly 1 argument");
+                    goto error_cleanup;
+                }
+                {
+                    PP_Token* right_paren = pp_parser_consume_token(parser, PP_TT_RIGHT_PARENTHESIS);
+                    NULL_POINTER_ERROR_HANDLE(right_paren);
+                }
+                node = pp_ast_node_create(PP_AST_SizeofNode, op_tok->loc);
+                NULL_POINTER_ERROR_HANDLE(node);
+                node->sizeof_expression.type_expr = type_node;
+                node->sizeof_expression.decoration = NULL;
+                type_node = NULL;
+                pp_ast_root_free(lhs);
+                lhs = node;
+                node = NULL;
+            } else if (op_type == PP_TT_LEFT_PARENTHESIS) {
                 arg_count = 0;
                 arg_capacity = AST_VECTOR_INIT_CAP;
                 arguments = (PP_AST_Node**)calloc(arg_capacity, sizeof(PP_AST_Node*));

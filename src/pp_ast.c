@@ -64,6 +64,8 @@ const PP_AST_Decoration* pp_ast_get_decoration(const PP_AST_Node* node) {
             return node->list_pop.decoration;
         case PP_AST_ListClearNode:
             return node->list_clear.decoration;
+        case PP_AST_SizeofNode:
+            return node->sizeof_expression.decoration;
         case PP_AST_QualifiedConstantNode:
             return node->qualified_constant.decoration;
         default:
@@ -334,6 +336,11 @@ static void pp_ast_root_free_internal(PP_AST_Node* node) {
             pp_ast_decoration_free(node->list_clear.decoration);
             break;
         }
+        case PP_AST_SizeofNode: {
+            pp_ast_root_free_internal(node->sizeof_expression.type_expr);
+            pp_ast_decoration_free(node->sizeof_expression.decoration);
+            break;
+        }
         case PP_AST_QualifiedConstantNode: {
             /* type_name and member are pool-owned const char* – do not free */
             pp_ast_decoration_free(node->qualified_constant.decoration);
@@ -569,6 +576,10 @@ void pp_ast_root_print(const PP_AST_Node* node, unsigned int depth) {
         case PP_AST_ListClearNode:
             printf("ListClear\n");
             pp_ast_root_print(node->list_clear.list, depth + 1);
+            break;
+        case PP_AST_SizeofNode:
+            printf("Sizeof\n");
+            pp_ast_root_print(node->sizeof_expression.type_expr, depth + 1);
             break;
         case PP_AST_EnumDeclarationNode:
             printf("EnumDeclaration %s\n", node->enum_declaration.identifier ? node->enum_declaration.identifier : "");
