@@ -1593,7 +1593,7 @@ static LLVMMetadataRef pp_code_generator_get_di_type(PP_CodeGenerator* cg, const
             result = pp_code_generator_di_basic_type(cg, "isize", pp_code_generator_pointer_bits(cg), PP_DW_ATE_SIGNED);
             break;
         case PP_TK_Float:
-            result = pp_code_generator_di_basic_type(cg, "float", 64, PP_DW_ATE_FLOAT);
+            result = pp_code_generator_di_basic_type(cg, "float", 32, PP_DW_ATE_FLOAT);
             break;
         case PP_TK_Bool:
             result = pp_code_generator_di_basic_type(cg, "bool", 8, PP_DW_ATE_BOOLEAN);
