@@ -160,6 +160,14 @@
 ;; list_push(list, value)  – push value onto list
 ;; list_pop(list)          – pop and return element from list
 ;; list_clear(list)        – clear list
+;; sizeof(type)            – ABI size in bytes as a `usize` constant (see <sizeof_call>)
+
+<sizeof_call>               ::= "sizeof" "(" <type> ")"
+;; - Reserved identifier, parsed in the postfix call position like the list_* builtins.
+;; - The operand is always a type; values/expressions are not accepted (`sizeof(x)` treats `x` as a type name).
+;; - `string`, lists `[T]` and callable types (func/lambda) are rejected.
+;; - Result type is `usize`. The value is computed by the code generator (target ABI size), so it is
+;;   not usable in an array dimension.
 
 
 ;; --- Primary Values ---
@@ -173,6 +181,7 @@
                               | "(" <expression> ")"
                               | <struct_init>
                               | <collection_init>
+                              | <sizeof_call>           ;; Reserved builtin; `sizeof` cannot be used as a plain identifier
 
 <struct_init>               ::= <identifier> "{" <struct_init_list> "}"
 <struct_init_list>          ::= [ <struct_init_member> ( "," <struct_init_member> )* [ "," ] ]

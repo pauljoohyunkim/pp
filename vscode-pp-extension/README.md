@@ -35,7 +35,7 @@ Search for "PP Language" in the Extensions view.
 - **Types**: `int8/16/32/64/128`, `uint8/16/32/64/128`, `usize`/`isize` (pointer-width), `float`, `bool`, `void`, `string`, `ptr`
 - **Literals**: Integer with suffixes (`s`/`ss`/`l`/`ll`, `u` prefix, and `z`/`uz` for `isize`/`usize`), Float, Boolean, String (`"..."` and `@"..."`)
 - **Operators**: `+`, `-`, `*`, `/`, `%`, `=`, `==`, `!=`, `<`, `>`, `<=`, `>=`, `&&`, `||`, `!`, `->`, `=>`, `::`, `@`, `$`, `#`, `.`
-- **Built-in functions**: `list_push`, `list_pop`, `list_clear`
+- **Built-in functions**: `list_push`, `list_pop`, `list_clear`, `sizeof`
 - **Standard library** (`lib/pp_std`): `pp_print_*`, `pp_input_char`, `pp_abort`, `pp_fd_*` — regular library functions, not language builtins
 
 ## License

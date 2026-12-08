@@ -109,6 +109,7 @@ typedef enum {
     } while (0)
 
 static int pp_array_size_from_simple_expr(PP_SemanticAnalyzer* sa, const PP_AST_Node* simple_expr_node, size_t* val);
+static const char* pp_type_sizeof_reject_reason(const PPType* t, int depth);
 static const PPType* pp_type_from_type_node(PP_SemanticAnalyzer* sa, const PP_AST_Node* type_node);
 #define PP_TYPE_VISIT_MAX 128
 static bool pp_type_contains_reference(const PPType* type);
@@ -213,6 +214,7 @@ static int pp_semantic_analyzer_check_collection_initializer_expression(PP_Seman
 static int pp_semantic_analyzer_check_list_push(PP_SemanticAnalyzer* sa, PPSymbolTable* symbol_table,
                                                 PP_AST_Node* expr);
 static int pp_semantic_analyzer_check_list_pop(PP_SemanticAnalyzer* sa, PPSymbolTable* symbol_table, PP_AST_Node* expr);
+static int pp_semantic_analyzer_check_sizeof(PP_SemanticAnalyzer* sa, PPSymbolTable* symbol_table, PP_AST_Node* expr);
 static int pp_semantic_analyzer_check_list_clear(PP_SemanticAnalyzer* sa, PPSymbolTable* symbol_table,
                                                  PP_AST_Node* expr);
 
@@ -706,6 +708,46 @@ static bool pp_semantic_lookup_qualified_constant_value(PP_SemanticAnalyzer* sa,
     return true;
 }
 
+/* Returns NULL when `t` has a size that `sizeof` may report, else a reason phrase. Strings, lists, callables,
+ * void and references are rejected anywhere they would be stored by value. A pointer's pointee is not inspected. */
+static const char* pp_type_sizeof_reject_reason(const PPType* t, int depth) {
+    if (!t) return "has no type";
+    if (depth >= PP_TYPE_VISIT_MAX) return "is nested too deeply";
+    switch (t->kind) {
+        case PP_TK_Reference:
+            return "cannot be a reference type";
+        case PP_TK_Void:
+            return "cannot be void";
+        case PP_TK_String:
+            return "cannot be string or contain a string";
+        case PP_TK_List:
+            return "cannot be a list or contain a list";
+        case PP_TK_Function:
+        case PP_TK_Lambda:
+        case PP_TK_Operator:
+            return "cannot be a function or lambda type";
+        case PP_TK_Const:
+            return pp_type_sizeof_reject_reason(t->type.pp_type_const.const_of, depth + 1);
+        case PP_TK_Volatile:
+            return pp_type_sizeof_reject_reason(t->type.pp_type_volatile.volatile_of, depth + 1);
+        case PP_TK_Newtype:
+            return pp_type_sizeof_reject_reason(t->type.pp_type_newtype.underlying, depth + 1);
+        case PP_TK_Array:
+            return pp_type_sizeof_reject_reason(t->type.pp_type_array.element_type, depth + 1);
+        case PP_TK_Struct: {
+            const PP_StructLayout* layout = t->type.pp_type_struct.layout;
+            if (!layout) return "is an incomplete struct";
+            for (size_t i = 0; i < layout->field_count; i++) {
+                const char* r = pp_type_sizeof_reject_reason(layout->fields[i].field_type, depth + 1);
+                if (r) return r;
+            }
+            return NULL;
+        }
+        default:
+            return NULL;
+    }
+}
+
 static int pp_array_size_from_simple_expr(PP_SemanticAnalyzer* sa, const PP_AST_Node* simple_expr_node, size_t* val) {
     assert(sa);
     assert(simple_expr_node);
@@ -747,6 +789,11 @@ static int pp_array_size_from_simple_expr(PP_SemanticAnalyzer* sa, const PP_AST_
             *val = (size_t)parsed_val;
             return 1;
         } break;
+        case PP_AST_SizeofNode:
+            // Type sizes are only known to the code generator (target data), so sizeof is not a dimension.
+            pp_error_list_push_error(sa->error_list, simple_expr_node->loc,
+                                     "sizeof cannot be used in an array size expression");
+            goto error_cleanup;
         case PP_AST_QualifiedConstantNode: {
             unsigned long long constant_value = 0;
             const PPType* constant_type = NULL;
@@ -5214,6 +5261,9 @@ static int pp_semantic_analyzer_check_expression(PP_SemanticAnalyzer* sa, PPSymb
             }
             if (!pp_semantic_analyzer_check_list_clear(sa, symbol_table, expr)) goto error_cleanup;
             break;
+        case PP_AST_SizeofNode:
+            if (!pp_semantic_analyzer_check_sizeof(sa, symbol_table, expr)) goto error_cleanup;
+            break;
         default:
             goto error_cleanup;
     }
@@ -7409,6 +7459,49 @@ static int pp_semantic_analyzer_check_list_pop(PP_SemanticAnalyzer* sa, PPSymbol
 
 error_cleanup:
     pp_ast_decoration_free(dec);
+    return 0;
+}
+
+static int pp_semantic_analyzer_check_sizeof(PP_SemanticAnalyzer* sa, PPSymbolTable* symbol_table, PP_AST_Node* expr) {
+    PP_AST_Decoration* dec = NULL;
+    PPType* usize_type = NULL;
+    assert(sa);
+    assert(symbol_table);
+    assert(expr);
+    assert(expr->node_type == PP_AST_SizeofNode);
+
+    // If already decorated, we are done.
+    if (expr->sizeof_expression.decoration) return 1;
+
+    const PPType* operand_type = pp_type_from_type_node(sa, expr->sizeof_expression.type_expr);
+    if (!operand_type) {
+        pp_error_list_push_error(sa->error_list, expr->loc, "Failed to resolve sizeof operand type");
+        goto error_cleanup;
+    }
+    const char* reason = pp_type_sizeof_reject_reason(operand_type, 0);
+    if (reason) {
+        pp_error_list_push_error(sa->error_list, expr->loc, "sizeof operand %s", reason);
+        goto error_cleanup;
+    }
+
+    usize_type = pp_type_create(PP_TK_USize);
+    NULL_POINTER_ERROR_HANDLE(usize_type);
+    const PPType* interned_usize = pp_global_type_table_intern(sa->gtt, usize_type);
+    if (!interned_usize) {
+        pp_error_list_push_error(sa->error_list, expr->loc, "Failed to intern sizeof result type");
+        goto error_cleanup;
+    }
+    usize_type = NULL;  // ownership passed to (or released by) the GTT
+
+    dec = pp_ast_decoration_create(interned_usize, PP_VALUE_CATEGORY_RVALUE, true, false);
+    NULL_POINTER_ERROR_HANDLE(dec);
+    expr->sizeof_expression.operand_type = operand_type;
+    expr->sizeof_expression.decoration = dec;
+    return 1;
+
+error_cleanup:
+    pp_ast_decoration_free(dec);
+    if (usize_type) pp_type_free(usize_type);
     return 0;
 }
 

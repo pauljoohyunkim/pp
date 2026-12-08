@@ -85,6 +85,13 @@ Expected to be less efficient than array, but easier to use.
 * **Index type (`usize`).** An array/list/string subscript must be a `usize` (pointer-width unsigned); e.g. `a[0uz]`, `a[#a - 1uz]`. Other integer widths, signed ints, and bare literals are rejected; an `int32` counter must be cast (`a[i as usize]`). This keeps address/offset arithmetic at pointer width so it is correct on 32-bit targets. The `#` operator yields `usize`.
 * **Array dimension type.** The compile-time dimension `[T : N]` may be any unsigned integer kind (uint8..uint64 or `usize`); it is a compile-time element count, not a runtime pointer-width quantity, so it is not restricted to `usize`.
 
+## `sizeof`
+* `sizeof(T)` is a reserved builtin returning the ABI size in bytes (including tail padding, as in C) as a `usize`.
+* The operand must be a type; values and expressions are not accepted.
+* Enum, flag, newtype and handle use the size of their underlying type.
+* Operands that are rejected: `string`, list `[T]`, function/lambda types, `void`, reference types (`T&`), and any struct/array that contains one of these.
+* The value is the target ABI size computed by the code generator, so it cannot be used in an array dimension (`[T : sizeof(X)]` is an error).
+* Because `sizeof` is a reserved name, a user function called `sizeof` cannot be declared.
 
 ## Tuple
 * A tuple is a type containing multiple values of potentially different types.

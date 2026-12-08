@@ -84,6 +84,7 @@ typedef enum {
     PP_AST_ListPushNode,
     PP_AST_ListPopNode,
     PP_AST_ListClearNode,
+    PP_AST_SizeofNode,
     PP_AST_QualifiedConstantNode,
     PP_AST_BreakStatementNode,
     PP_AST_ContinueStatementNode
@@ -361,6 +362,12 @@ struct PP_AST_Node {
             PP_AST_Node* list;
             PP_AST_Decoration* decoration;
         } list_clear;
+
+        struct {                               /* Sizeof: the operand is always a type */
+            PP_AST_Node* type_expr;            /* PP_AST_TypeExpressionNode operand */
+            const struct PPType* operand_type; /* resolved by the analyzer (GTT-owned); sized by codegen */
+            PP_AST_Decoration* decoration;
+        } sizeof_expression;
 
         struct { /* QualifiedConstant: Type::Member */
             const char* type_name;

@@ -1647,3 +1647,38 @@ TEST(ParserTest, BadExternVariableDeclarationMissingSemicolon) {
         EXPECT_GT(parser_errors, 0);
     }
 }
+
+TEST(ParserTest, SizeofParse) {
+    const char* sources[] = {
+        "func main :: () -> int32 { let a :: usize = sizeof(int32); return 0; }\n",
+        "func main :: () -> int32 { let a :: usize = sizeof(ptr[int32]); return 0; }\n",
+        "func main :: () -> int32 { let a :: usize = sizeof(const int32); return 0; }\n",
+        "func main :: () -> int32 { let a :: usize = sizeof([int32 : 4u]); return 0; }\n",
+        "func main :: () -> int32 { let a :: usize = sizeof(Foo); return 0; }\n",
+        "func main :: () -> int32 { let a :: usize = sizeof(int32) + 1uz; return 0; }\n",
+    };
+    for (const char* source : sources) {
+        int lexer_errors = 0, parser_errors = 0, parse_result = 0;
+        parse_source(source, lexer_errors, parser_errors, parse_result);
+        EXPECT_EQ(parse_result, 1) << source;
+        EXPECT_EQ(lexer_errors + parser_errors, 0) << source;
+    }
+}
+
+TEST(ParserTest, SizeofBadArity) {
+    const char* sources[] = {
+        "func main :: () -> int32 { let a :: usize = sizeof(); return 0; }\n",
+        "func main :: () -> int32 { let a :: usize = sizeof(int32, int32); return 0; }\n",
+        "func main :: () -> int32 { let a :: usize = sizeof(Foo, Foo); return 0; }\n",
+        "func main :: () -> int32 { let a :: usize = sizeof(1l); return 0; }\n",
+        "func main :: () -> int32 { let a :: usize = sizeof(x + y); return 0; }\n",
+        "func main :: () -> int32 { let a :: usize = sizeof(sizeof(int32)); return 0; }\n",
+        "func main :: () -> int32 { let a :: usize = sizeof(int32; return 0; }\n",
+        "func main :: () -> int32 { let a :: usize = sizeof(; return 0; }\n",
+    };
+    for (const char* source : sources) {
+        int lexer_errors = 0, parser_errors = 0, parse_result = 0;
+        parse_source(source, lexer_errors, parser_errors, parse_result);
+        EXPECT_GT(parser_errors, 0) << source;
+    }
+}

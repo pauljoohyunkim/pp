@@ -132,7 +132,7 @@ Built-ins for lists are polymorphic over `T`:
 
 Indexing `v[i]` is undefined behavior if `i` is out of bounds; no runtime bounds check is performed.
 
-See [Built-ins](docs/reference/builtins.md) for full semantics.
+See [Built-ins](docs/reference/builtins.md) for full semantics. The same page documents `sizeof(T)`, which returns the size of a type as a `usize`.
 
 > Lists are heap-backed and are rejected in [freestanding mode](11-freestanding.md). Fixed-size arrays
 > `[T : N]` remain available.

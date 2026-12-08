@@ -209,6 +209,8 @@ static LLVMValueRef pp_code_generator_generate_rvalue_list_pop(PP_CodeGenerator*
 static LLVMValueRef pp_code_generator_generate_rvalue_list_clear(PP_CodeGenerator* cg, PPSymbolTable* symbol_table,
                                                                  PP_Environment_Backend* env_b,
                                                                  const PP_AST_Node* node);
+static LLVMValueRef pp_code_generator_generate_rvalue_sizeof(PP_CodeGenerator* cg, PP_Environment_Backend* env_b,
+                                                             const PP_AST_Node* node);
 
 #define NULL_POINTER_ERROR_HANDLE(ptr)         \
     do {                                       \
@@ -1591,7 +1593,7 @@ static LLVMMetadataRef pp_code_generator_get_di_type(PP_CodeGenerator* cg, const
             result = pp_code_generator_di_basic_type(cg, "isize", pp_code_generator_pointer_bits(cg), PP_DW_ATE_SIGNED);
             break;
         case PP_TK_Float:
-            result = pp_code_generator_di_basic_type(cg, "float", 64, PP_DW_ATE_FLOAT);
+            result = pp_code_generator_di_basic_type(cg, "float", 32, PP_DW_ATE_FLOAT);
             break;
         case PP_TK_Bool:
             result = pp_code_generator_di_basic_type(cg, "bool", 8, PP_DW_ATE_BOOLEAN);
@@ -3971,6 +3973,9 @@ static LLVMValueRef pp_code_generator_generate_rvalue(PP_CodeGenerator* cg, PPSy
         case PP_AST_ListClearNode:
             llvm_val = pp_code_generator_generate_rvalue_list_clear(cg, symbol_table, env_b, node);
             break;
+        case PP_AST_SizeofNode:
+            llvm_val = pp_code_generator_generate_rvalue_sizeof(cg, env_b, node);
+            break;
         case PP_AST_IdentifierNode:
             llvm_val = pp_code_generator_generate_rvalue_identifier(cg, symbol_table, env_b, node);
             break;
@@ -6344,6 +6349,22 @@ static LLVMValueRef pp_code_generator_generate_rvalue_list_pop(PP_CodeGenerator*
     LLVMBuildBr(cg->builder, merge_bb);
     LLVMPositionBuilderAtEnd(cg->builder, merge_bb);
     return LLVMBuildLoad2(cg->builder, llvm_elem_type, elem_tmp, "pop_ret");
+}
+
+/* sizeof(T): the target ABI allocation size of T (tail padding included, as in C) as a usize constant. The operand
+ * is a type, so nothing is evaluated and no instruction is emitted. */
+static LLVMValueRef pp_code_generator_generate_rvalue_sizeof(PP_CodeGenerator* cg, PP_Environment_Backend* env_b,
+                                                             const PP_AST_Node* node) {
+    assert(cg);
+    assert(env_b);
+    assert(node);
+    assert(node->node_type == PP_AST_SizeofNode);
+
+    const PPType* operand_type = node->sizeof_expression.operand_type;
+    assert(operand_type);
+    LLVMTypeRef llvm_type = pp_environment_backend_lookup_type(cg, operand_type);
+    assert(llvm_type);
+    return LLVMConstInt(pp_code_generator_size_type(cg), pp_code_generator_type_alloc_size(cg, llvm_type), false);
 }
 
 static LLVMValueRef pp_code_generator_generate_rvalue_list_clear(PP_CodeGenerator* cg, PPSymbolTable* symbol_table,

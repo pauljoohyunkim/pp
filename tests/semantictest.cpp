@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <memory>
+#include <string>
 
 #include "pp_lexer.h"
 #include "pp_parser.h"
@@ -3375,4 +3376,58 @@ TEST(SemanticTest, ZeroInitializedGlobalEscapingReference) {
         "    return g;\n"
         "}\n",
         "a zero-initialized global yields an escapable reference");
+}
+
+TEST(SemanticTest, SizeofAccepted) {
+    expect_semantic_accept(
+        "struct S { a :: int32; b :: uint8; }\n"
+        "typedef S Alias;\n"
+        "newtype int32 Meters;\n"
+        "enum Color :: uint8 { Red, Green }\n"
+        "func main :: () -> int32 {\n"
+        "    let a :: usize = sizeof(int32);\n"
+        "    let b :: usize = sizeof(S);\n"
+        "    let c :: usize = sizeof(Alias);\n"
+        "    let d :: usize = sizeof(Meters);\n"
+        "    let e :: usize = sizeof([int32 : 4u]);\n"
+        "    let f :: usize = sizeof(ptr[int32]);\n"
+        "    let g :: usize = sizeof(const int32);\n"
+        "    let h :: usize = sizeof(Color);\n"
+        "    let i :: usize = sizeof(int32) + sizeof(uint8);\n"
+        "    return 0;\n"
+        "}\n",
+        "sizeof of valid types yields usize");
+}
+
+TEST(SemanticTest, SizeofRejected) {
+    const char* bodies[] = {
+        "sizeof(string)",
+        "sizeof([int32])",
+        "sizeof(void)",
+        "sizeof(int32&)",
+        "sizeof(func[(int32) -> int32])",
+        "sizeof(NoSuchType)",
+        "sizeof(HasStr)",
+        "sizeof([HasList : 2u])",
+    };
+    for (const char* body : bodies) {
+        std::string src =
+            "struct HasStr { s :: string; }\n"
+            "struct HasList { l :: [int32]; }\n"
+            "func main :: () -> int32 { let a :: usize = " +
+            std::string(body) + "; return 0; }\n";
+        expect_semantic_reject(src.c_str(), body);
+    }
+}
+
+TEST(SemanticTest, SizeofResultIsStrictlyUsize) {
+    expect_semantic_reject("func main :: () -> int32 { let a :: int32 = sizeof(int32); return 0; }\n",
+                           "sizeof yields usize, not int32");
+    expect_semantic_reject("func main :: () -> int32 { let a :: uint64 = sizeof(int32); return 0; }\n",
+                           "sizeof yields usize, not uint64");
+}
+
+TEST(SemanticTest, SizeofNotAllowedInArraySize) {
+    expect_semantic_reject("func main :: () -> int32 { let a :: [uint8 : sizeof(int32)]; return 0; }\n",
+                           "sizeof is not usable in an array dimension");
 }
