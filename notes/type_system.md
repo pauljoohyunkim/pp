@@ -89,8 +89,8 @@ Expected to be less efficient than array, but easier to use.
 * `sizeof(T)` is a reserved builtin returning the ABI size in bytes (including tail padding, as in C) as a `usize`.
 * The operand must be a type; values and expressions are not accepted.
 * Enum, flag, newtype and handle use the size of their underlying type.
-* Not allowed: `string`, list `[T]`, function/lambda types, `void`, and any type that contains a string or list.
-* The result is a compile-time constant (`constexpr`). It may be used as an array dimension, `[T : sizeof(X)]`; the dimension is a `usize`, which is an accepted unsigned dimension type. In a dimension only scalar types and fixed arrays of them are supported (no struct).
+* Operands that are rejected: `string`, list `[T]`, function/lambda types, `void`, reference types (`T&`), and any struct/array that contains one of these.
+* The value is the target ABI size computed by the code generator, so it cannot be used in an array dimension (`[T : sizeof(X)]` is an error).
 * Because `sizeof` is a reserved name, a user function called `sizeof` cannot be declared.
 
 ## Tuple

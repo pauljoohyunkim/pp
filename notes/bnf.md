@@ -166,8 +166,8 @@
 ;; - Reserved identifier, parsed in the postfix call position like the list_* builtins.
 ;; - The operand is always a type; values/expressions are not accepted (`sizeof(x)` treats `x` as a type name).
 ;; - `string`, lists `[T]` and callable types (func/lambda) are rejected.
-;; - Result type is `usize`; the value is a compile-time constant, so it may appear in an
-;;   array dimension (`[uint8 : sizeof(int32)]`) for the types listed in type_system.md.
+;; - Result type is `usize`. The value is computed by the code generator (target ABI size), so it is
+;;   not usable in an array dimension.
 
 
 ;; --- Primary Values ---

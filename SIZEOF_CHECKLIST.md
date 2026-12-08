@@ -7,7 +7,7 @@ Goal: builtin `sizeof(type)` → `usize`, evaluated at compile time. **Type oper
 - Result type: `usize`, RVALUE, `is_constexpr = true`.
 - Argument: a type only; a bare identifier is a type/alias name.
 - `string` and list `[T]` are NOT allowed (error). Callables/lambdas also rejected.
-- Array dimension `[T : sizeof(X)]` supported in a limited form (see Phase 4).
+- Array dimension use is NOT supported (Phase 4 dropped).
 - Size = LLVM ABI size (includes tail padding), same as C.
 
 ## Resolved points
@@ -38,20 +38,12 @@ Goal: builtin `sizeof(type)` → `usize`, evaluated at compile time. **Type oper
 - [x] Build; parsertest cases (type args, bad arity, non-type args like `sizeof(1l)`/`sizeof(x + y)`)
 
 ## Phase 3 – Semantic analyzer (`src/pp_semantic_analyzer.c`)
-- [ ] Forward decl + dispatch case in `pp_semantic_analyzer_check_expression` (near `PP_AST_ListPopNode`, ~l.5201)
-- [ ] `pp_semantic_analyzer_check_sizeof`:
-  - [ ] type_expr → `pp_type_from_type_node`
-  - [ ] `pp_type_from_type_node` already resolves type/alias names; unknown name → error
-  - [ ] Reject reference types `T&` (also reject types containing a reference, e.g. struct with a reference field)
-  - [ ] Reject string, list (also nested inside struct/array? — check element validity), callable/lambda, with clear messages
-  - [ ] Decoration: `pp_type_create(PP_TK_USize)`, RVALUE, constexpr
-- [ ] Build; semantictest cases (types, aliases, structs, errors)
+- [x] Forward decl + dispatch case in `pp_semantic_analyzer_check_expression`
+- [x] `pp_semantic_analyzer_check_sizeof` (type via `pp_type_from_type_node`; reject string/list/void/callable/reference and structs/arrays containing them via `pp_type_sizeof_reject_reason`; decoration `usize`, RVALUE, constexpr)
+- [x] Build; semantictest cases (accepted types, rejected types, strict usize result)
 
-## Phase 4 – Array dimension support (limited)
-- [ ] Extend `pp_array_size_from_simple_expr` (~l.709) with `PP_AST_SizeofNode` case
-- [ ] Add sema-side `pp_type_static_size()` for scalar / array-of-scalar (and ptr if width known; per Q1)
-- [ ] Clear error for unsupported types in dims ("sizeof of this type cannot be used as array size")
-- [ ] Tests: `[uint8 : sizeof(int32)]`, `[uint8 : sizeof(uint64) * 2uz]` only if the evaluator already handles `*` (otherwise skip)
+## Phase 4 – Array dimension support: DROPPED
+- Decision: sizeof sizes come from LLVM target data in codegen; duplicating them in sema is fragile. `sizeof` in an array dimension gives an explicit error ("sizeof cannot be used in an array size expression"). Test added.
 
 ## Phase 5 – Codegen (`src/pp_code_generator.c`)
 - [ ] Dispatch case near `PP_AST_ListPopNode` (~l.3968)
