@@ -7495,6 +7495,7 @@ static int pp_semantic_analyzer_check_sizeof(PP_SemanticAnalyzer* sa, PPSymbolTa
 
     dec = pp_ast_decoration_create(interned_usize, PP_VALUE_CATEGORY_RVALUE, true, false);
     NULL_POINTER_ERROR_HANDLE(dec);
+    expr->sizeof_expression.operand_type = operand_type;
     expr->sizeof_expression.decoration = dec;
     return 1;
 

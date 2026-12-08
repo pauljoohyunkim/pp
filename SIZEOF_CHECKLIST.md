@@ -46,10 +46,12 @@ Goal: builtin `sizeof(type)` → `usize`, evaluated at compile time. **Type oper
 - Decision: sizeof sizes come from LLVM target data in codegen; duplicating them in sema is fragile. `sizeof` in an array dimension gives an explicit error ("sizeof cannot be used in an array size expression"). Test added.
 
 ## Phase 5 – Codegen (`src/pp_code_generator.c`)
-- [ ] Dispatch case near `PP_AST_ListPopNode` (~l.3968)
-- [ ] `pp_code_generator_generate_rvalue_sizeof`: type from type_expr → `pp_type_decay_cg` → `pp_environment_backend_lookup_type` → `LLVMABISizeOfType` → `LLVMConstInt(pp_code_generator_size_type(cg), …)`
-- [ ] Ensure no lvalue/cleanup logic (ownership release at ~l.776) mishandles the new node
-- [ ] Build; codegentest cases (use the codegen-test-smoke skill first)
+- [x] Dispatch case near `PP_AST_ListPopNode` (~l.3968)
+- [x] `pp_code_generator_generate_rvalue_sizeof`: type from type_expr → `pp_type_decay_cg` → `pp_environment_backend_lookup_type` → `LLVMABISizeOfType` → `LLVMConstInt(pp_code_generator_size_type(cg), …)`
+- [x] Ensure no lvalue/cleanup logic (ownership release at ~l.776) mishandles the new node
+- [x] Build; codegentest cases (use the codegen-test-smoke skill first)
+
+- Note: `AST sizeof_expression.operand_type` (set by sema, GTT-owned) added so codegen can size the type; the decoration only holds `usize`.
 
 ## Phase 6 – Smoke + Tests
 - [ ] Smoke `.pp` with `bin/pplang`: primitives, struct with padding, array `[int32:4]` (=16), pointer, `usize` assignment

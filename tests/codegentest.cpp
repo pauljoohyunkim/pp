@@ -4168,3 +4168,36 @@ TEST(CodeGenTest, NonVolatileHasNoVolatileOps) {
     }
     if (error_msg) LLVMDisposeMessage(error_msg);
 }
+
+TEST(CodeGenTest, SizeofFoldsToConstants) {
+    // Tail padding is included (Pad is 8, Pk is packed 5); sizes are exact on the 64-bit native target.
+    const char* source =
+        "struct Pad { a :: int32; b :: uint8; }\n"
+        "packed struct Pk { a :: int32; b :: uint8; }\n"
+        "let g_pad :: usize = sizeof(Pad);\n"
+        "let g_pk :: usize = sizeof(Pk);\n"
+        "let g_arr :: usize = sizeof([int32 : 4u]);\n"
+        "let g_i8 :: usize = sizeof(const int8);\n";
+    int lexer_errors = 0, parser_errors = 0, semantic_errors = 0, codegen_result = 0;
+    PP_CodeGenerator* cg_raw = run_codegen(source, lexer_errors, parser_errors, semantic_errors, codegen_result);
+    std::unique_ptr<PP_CodeGenerator, decltype(&pp_code_generator_free)> cg(cg_raw, pp_code_generator_free);
+    ASSERT_NE(cg.get(), nullptr);
+    EXPECT_EQ(lexer_errors, 0);
+    EXPECT_EQ(parser_errors, 0);
+    EXPECT_EQ(semantic_errors, 0);
+    EXPECT_EQ(codegen_result, 1);
+
+    char* error_msg = nullptr;
+    LLVMBool broken = LLVMVerifyModule(cg->mod, LLVMReturnStatusAction, &error_msg);
+    if (broken) {
+        std::string msg = error_msg ? error_msg : "unknown";
+        if (error_msg) LLVMDisposeMessage(error_msg);
+        FAIL() << "LLVMVerifyModule failed: " << msg;
+    }
+    if (error_msg) LLVMDisposeMessage(error_msg);
+
+    assert_ir_contains(cg.get(), "@g_pad = global i64 8");
+    assert_ir_contains(cg.get(), "@g_pk = global i64 5");
+    assert_ir_contains(cg.get(), "@g_arr = global i64 16");
+    assert_ir_contains(cg.get(), "@g_i8 = global i64 1");
+}

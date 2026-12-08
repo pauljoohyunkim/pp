@@ -363,8 +363,9 @@ struct PP_AST_Node {
             PP_AST_Decoration* decoration;
         } list_clear;
 
-        struct {                    /* Sizeof: the operand is always a type */
-            PP_AST_Node* type_expr; /* PP_AST_TypeExpressionNode operand */
+        struct {                               /* Sizeof: the operand is always a type */
+            PP_AST_Node* type_expr;            /* PP_AST_TypeExpressionNode operand */
+            const struct PPType* operand_type; /* resolved by the analyzer (GTT-owned); sized by codegen */
             PP_AST_Decoration* decoration;
         } sizeof_expression;
 
