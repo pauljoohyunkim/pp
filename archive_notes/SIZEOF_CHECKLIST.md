@@ -54,14 +54,14 @@ Goal: builtin `sizeof(type)` → `usize`, evaluated at compile time. **Type oper
 - Note: `AST sizeof_expression.operand_type` (set by sema, GTT-owned) added so codegen can size the type; the decoration only holds `usize`.
 
 ## Phase 6 – Smoke + Tests
-- [ ] Smoke `.pp` with `bin/pplang`: primitives, struct with padding, array `[int32:4]` (=16), pointer, `usize` assignment
-- [ ] Error smoke: string, list, function type, unknown name, wrong arity
-- [ ] Add to `tests/lexertest/parsertest/semantictest/codegentest`
-- [ ] 32-bit target check if cross-target is supported (ptr/usize sizes)
+- [x] Smoke `.pp` with `bin/pplang`: primitives, struct with padding, array `[int32:4]` (=16), pointer, `usize` assignment
+- [x] Error smoke: string, list, function type, unknown name, wrong arity
+- [x] Add to `tests/lexertest/parsertest/semantictest/codegentest`
+- [x] 32-bit target check if cross-target is supported (ptr/usize sizes)
 
 ## Phase 7 – Validation
-- [ ] `clang-format -i src/*.c include/*.h`
-- [ ] `make -j` clean, no warnings
-- [ ] `bin/unittest` passes
-- [ ] memory-leak-test skill (valgrind): no leaks incl. parse-error paths
-- [ ] Update notebook / docs with final status
+- [x] `clang-format -i src/*.c include/*.h`
+- [x] `make -j` builds (only pre-existing warnings remain)
+- [x] `bin/unittest` passes
+- [x] memory-leak-test skill (valgrind): no leaks incl. parse-error paths
+- [x] Update notebook / docs with final status

@@ -1,5 +1,33 @@
 # Built-ins
 
+## sizeof
+
+```pp
+sizeof(T)
+```
+
+Returns the size of type `T` in bytes as a `usize`, like C's `sizeof`. The size is the target ABI size, so tail padding of a struct is included.
+
+* The operand must be a **type**. Values and expressions are not accepted: write `sizeof(int32)`, not `sizeof(x)`.
+* The result is always `usize`. Assigning it to another integer type needs an explicit cast.
+* `usize`, `isize` and pointers follow the target's pointer width (8 on 64-bit targets, 4 on 32-bit targets).
+* Enum, flag, newtype and handle types have the size of their underlying type.
+* `packed struct` has no padding, so its size is the sum of its fields.
+* `sizeof` is a reserved name, so a function called `sizeof` cannot be declared.
+
+Rejected operands: `string`, list types `[T]`, `void`, `func`/`lambda` types, reference types (`T&`), and any struct or array that contains one of these.
+
+`sizeof` cannot be used in an array dimension (`[uint8 : sizeof(int32)]` is an error), because the size is only known to the code generator.
+
+Example:
+```pp
+struct Pad { a :: int32; b :: uint8; }
+
+let n :: usize = sizeof(int32);      // 4
+let p :: usize = sizeof(Pad);        // 8 (3 bytes of tail padding)
+let a :: usize = sizeof([int32 : 4u]); // 16
+```
+
 ## List built-ins
 
 The PP compiler provides three built-ins for working with lists: `list_push`, `list_pop` and `list_clear`. Lists are implemented as heap-allocated dynamic arrays with the internal layout:

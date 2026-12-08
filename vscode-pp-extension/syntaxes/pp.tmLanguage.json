@@ -258,7 +258,7 @@
                 },
                 {
                     "name": "support.function.builtin.pp",
-                    "match": "\\b(?:list_push|list_pop|list_clear)\\b"
+                    "match": "\\b(?:list_push|list_pop|list_clear|sizeof)\\b"
                 },
                 {
                     "name": "variable.language.none.pp",
