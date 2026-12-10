@@ -12,7 +12,7 @@ func main :: () -> int32 {
 Compile and run with the standard library using PPI:
 
 ```bash
-./bin/pplang --ppi lib/pp_std/extern/pp_io.ppi hello.pp lib/pp_std/bin/pp_std.a -o hello
+./bin/pplang --ppi lib/pp_std/ppi/pp_io.ppi hello.pp lib/pp_std/bin/pp_std.a -o hello
 ./hello
 ```
 
@@ -21,7 +21,7 @@ Compile and run with the standard library using PPI:
 If you use the demo Makefiles, the standard library is passed automatically:
 
 ```bash
-./bin/pplang --ppi lib/pp_std/extern/pp_io.ppi main.pp fibo.pp lib/pp_std/bin/pp_std.a -o program
+./bin/pplang --ppi lib/pp_std/ppi/pp_io.ppi main.pp fibo.pp lib/pp_std/bin/pp_std.a -o program
 ```
 
 ## Compiling to object / assembly / LLVM IR

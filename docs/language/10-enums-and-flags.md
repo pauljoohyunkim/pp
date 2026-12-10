@@ -186,7 +186,7 @@ func main :: () -> int32 {
 
 ## In the standard library
 
-`lib/pp_std/extern/pp_io.ppi` declares the POSIX open flags as a flag over `uint32`, so bit combinations are
+`lib/pp_std/ppi/pp_io.ppi` declares the POSIX open flags as a flag over `uint32`, so bit combinations are
 passed to `pp_fd_open` without magic numbers:
 
 ```pp

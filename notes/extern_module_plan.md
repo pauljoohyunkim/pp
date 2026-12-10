@@ -2,7 +2,7 @@
 
 ## Current situation
 * Demos in `demo/` manually repeat `extern func pp_std_print_*` declarations in every `main.pp`.
-* Central declaration source exists: `lib/pp_std/extern/pp_io.ppi`
+* Central declaration source exists: `lib/pp_std/ppi/pp_io.ppi`
   * Valid PP syntax, contains `extern func` declarations for stdlib print API.
   * Duplicate entry present: `pp_std_print_uint64` appears twice.
 * Compiler driver `src/pplang.c`:
@@ -25,7 +25,7 @@
 * `detect_filetype` recognises `.ppi` as declaration file.
 * Each `.ppi` is lexed separately, tokens prepended to every `.pp` unit before parsing.
 * Tokens keep own filename, line, column → diagnostics stay correct.
-* Usage: `pplang main.pp --ppi lib/pp_std/extern/pp_io.ppi ...` or `-I dir` with file name.
+* Usage: `pplang main.pp --ppi lib/pp_std/ppi/pp_io.ppi ...` or `-I dir` with file name.
 * Smallest change, no new language syntax. Flat header model.
 
 ### 2. Automatic prelude for standard library
@@ -61,7 +61,7 @@
 4. Later: `import` semantic module system, `--emit-ppi`.
 
 ## Open questions
-* Module search path resolution: how to map `import pp_std` → `lib/pp_std/extern/pp_io.ppi`?
+* Module search path resolution: how to map `import pp_std` → `lib/pp_std/ppi/pp_io.ppi`?
 * Should `.ppi` files be compiled to a cached binary symbol table for speed?
 * Cycle detection policy for module imports vs token prepending.
 * Interaction with `--emit-ppi` and forward declarations.

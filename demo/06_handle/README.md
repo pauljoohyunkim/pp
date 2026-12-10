@@ -32,7 +32,7 @@ descriptor is opened with a flag value built from the standard library's `PP_FD_
 }   // fd is dropped (closed) here, on every path out of the block
 ```
 
-`PP_FD_OpenFlags` is declared in `lib/pp_std/extern/pp_io.ppi` as a `flag` over `uint32` and mirrors the POSIX
+`PP_FD_OpenFlags` is declared in `lib/pp_std/ppi/pp_io.ppi` as a `flag` over `uint32` and mirrors the POSIX
 `O_*` bits. Read-only access is `PP_FD_OpenFlags::none`, since `O_RDONLY` is zero:
 
 ```pp

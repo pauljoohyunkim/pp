@@ -11,10 +11,10 @@ all: $(TARGET)
 $(PPLANG):
 	$(MAKE) -C $(ROOT)
 
-$(PP_STD)/bin/pp_std.a:
+$(PP_STD)/bin/pp_std.a: $(PPLANG)
 	$(MAKE) -C $(PP_STD)
 
-BASE_PPI := --ppi $(PP_STD)/extern/pp_io.ppi --ppi $(PP_STD)/extern/pp_runtime.ppi
+BASE_PPI := --ppi $(PP_STD)/ppi/pp_io.ppi --ppi $(PP_STD)/ppi/pp_runtime.ppi
 PPI_FLAGS := $(foreach f,$(PPIS),--ppi $(f))
 
 # Extra flags passed to pplang (e.g. -g, -O2)

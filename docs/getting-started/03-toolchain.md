@@ -38,6 +38,10 @@ The standard library source lives in `lib/pp_std/` as a submodule. It can be bui
 make -C lib/pp_std
 ```
 
+Parts of the library are written in PP, so `bin/pplang` must be built first (the library `Makefile` calls
+`../../bin/pplang`; override with `make -C lib/pp_std PPLANG=/path/to/pplang`). Declarations for user programs live
+in `lib/pp_std/ppi/*.ppi`; the original C sources of the migrated parts are kept in `lib/pp_std/archive/`.
+
 ## Build System
 
 The repository uses Make.

@@ -18,13 +18,13 @@ all: $(TARGET)
 $(PPLANG):
 	$(MAKE) -C $(ROOT)
 
-$(PP_STD)/bin/pp_std.a:
+$(PP_STD)/bin/pp_std.a: $(PPLANG)
 	$(MAKE) -C $(PP_STD)
 
 # Build command with optional PPIs
 PPI_FLAGS := $(foreach f,$(PPIS),--ppi $(f))
 # Most demos need pp_io; pp_runtime can be added if needed
-BASE_PPI := --ppi $(PP_STD)/extern/pp_io.ppi
+BASE_PPI := --ppi $(PP_STD)/ppi/pp_io.ppi
 
 # Extra flags passed to pplang (e.g. -g, -O2)
 PPCFLAGSEXTRA ?=
