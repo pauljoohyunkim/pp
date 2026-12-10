@@ -178,7 +178,7 @@ Agentic coding tool of choice was [Pi Coding Agent](https://pi.dev/). You can se
 
 ### Third-party Licenses
 
-This project uses LLVM as its backend. See [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES) for license notices.
+This project uses LLVM as its backend and GoogleTest (gtest) for unit testing. See [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES) for license notices.
 
 ## Custom operators (v1)
 - Use const-reference parameters only, non-reference return.
